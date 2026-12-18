@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Bingo de Natal · Sorteador 1–90</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#f8f2e4;background:#111b26;color-scheme:dark;--gold:#ffd381;--muted:#b7c6d1;--line:#506174}
+*{box-sizing:border-box}body{margin:0}main{max-width:1500px;margin:auto;padding:clamp(15px,3vw,45px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:13px}.logo{font-size:20px;width:44px;height:44px;display:grid;place-items:center;border:2px solid var(--gold);border-radius:50%;font-weight:950;color:var(--gold)}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,42px);letter-spacing:-.055em;line-height:1}h2{font-size:clamp(19px,2.25vw,26px);letter-spacing:-.02em}
+.board{display:grid;grid-template-columns:minmax(240px,.78fr) minmax(0,1.35fr);gap:18px}
+.panel{border:1px solid #3f5264;border-radius:17px;background:#192838;padding:clamp(16px,2.4vw,32px);min-width:0}
+.draw-panel{display:grid;justify-items:center;align-content:center;gap:12px;text-align:center;background:#233648}
+.label{font-size:14px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.095em}
+.ball{width:clamp(166px,24vw,356px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;color:#182333;background:#ffd381;border:clamp(6px,1vw,14px) solid #efb75e;box-shadow:inset 0 0 0 3px #6d4b26,0 9px 0 #121e2a;font-size:clamp(88px,14vw,209px);line-height:1;font-weight:950;letter-spacing:-.085em;text-indent:-.085em;font-variant-numeric:tabular-nums;margin:5px 0 8px}
+.status{color:var(--muted);font-size:16px;line-height:1.35;min-height:1.35em}
+button,select{font:inherit;min-height:44px;border-radius:9px;border:1px solid var(--line);background:#203246;color:#f8f2e4;font-weight:700;padding:8px 13px}
+button{cursor:pointer}button:hover:not(:disabled){background:#304865}button:disabled,select:disabled{opacity:.6;cursor:default}
+.primary{font-size:clamp(19px,2vw,25px);min-height:57px;background:var(--gold);color:#182333;border-color:var(--gold);width:min(100%,315px);margin-top:4px}
+.primary:hover:not(:disabled){background:#ffe7b2;color:#182333}
+:focus-visible{outline:3px solid #a9d9ff;outline-offset:3px}
+kbd{font:inherit;border:1px solid var(--line);padding:2px 6px;border-radius:4px}
+.hint{font-size:14px;color:var(--muted);line-height:1.45}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.counter{color:var(--gold);font-size:clamp(15px,2vw,21px);font-weight:800;font-variant-numeric:tabular-nums}
+.recent{min-height:43px;display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:14px;font-size:14px;color:var(--muted)}
+.recent span:not(.recent-label){border:1px solid #66798d;background:#263a50;color:#fff9ed;min-width:30px;text-align:center;padding:4px;border-radius:6px;font-weight:750}
+.grid{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:0}
+.tile{font-size:clamp(13px,1.75vw,27px);font-weight:800;font-variant-numeric:tabular-nums;min-height:31px;display:grid;place-items:center;background:#132231;color:#b1bfcc;border:1px solid #415568;border-radius:5px;aspect-ratio:1.19}
+.tile.drawn{color:#121f2d;background:#ffd381;border-color:#ffd381}.tile.latest{outline:2px solid #fff;outline-offset:-3px}
+.settings{display:flex;align-items:center;gap:10px 15px;flex-wrap:wrap;margin-top:17px}.settings label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.settings .end{margin-left:auto;color:#ffd9d0}
+.history{padding:16px 0 0;color:var(--muted);font-size:15px}
+.history summary{cursor:pointer;text-decoration:underline;text-underline-offset:4px;min-height:38px;padding:6px 0}
+.history ol{margin:4px 0 0;padding:0;list-style:none;display:flex;gap:7px;flex-wrap:wrap}
+.history li{border:1px solid var(--line);padding:4px 7px;border-radius:6px}
+dialog{width:min(92vw,430px);border:1px solid #65798e;border-radius:15px;background:#192838;color:#f8f2e4;padding:20px}
+dialog::backdrop{background:#000a}dialog p{color:var(--muted);margin:11px 0 16px}dialog form{display:flex;flex-wrap:wrap;justify-content:end;gap:8px}
+dialog button[value=reset]{background:#ffd381;color:#182333;border-color:#ffd381}
+footer{margin-top:10px;color:var(--muted);font-size:14px;min-height:1.2em}
+@media(max-width:760px){header{margin-bottom:13px}.board{grid-template-columns:1fr;gap:12px}.draw-panel{gap:8px}.settings .end{margin-left:0}.grid{gap:3px;grid-template-columns:repeat(10,minmax(0,1fr))}.tile{min-height:26px;aspect-ratio:1}.ball{width:147px;font-size:84px}}
+@media(min-width:950px) and (max-height:800px){main{padding:18px 30px}header{margin-bottom:12px}.ball{width:min(25vw,30vh);font-size:min(14vw,19vh)}.tile{min-height:0;max-height:4.8vh}.panel{padding:16px}}
+
+:root{--dark:#141513;--panel:#1e201d;--accent:#ddf77f;--muted:#bcc3b5;--line:#485146;color:#f1f4eb;background:var(--dark)}
+main{max-width:1540px}
+header{border-bottom:1px solid #3a4138;padding-bottom:16px}
+.logo{background:#293429;color:var(--accent);border:1px solid #53654c;border-radius:13px;width:50px;height:50px}
+.brand-kicker{font-size:12px;color:var(--muted);letter-spacing:.13em;font-weight:850;text-transform:uppercase;margin-bottom:4px}
+h1{font-weight:860}
+.head-actions{display:flex;align-items:center;gap:10px}
+.range-tag{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:999px;background:#232a21;color:var(--accent);font-size:14px;letter-spacing:.07em;font-weight:850;font-variant-numeric:tabular-nums}
+.board{grid-template-columns:minmax(240px,.8fr) minmax(0,1.3fr)}
+.panel{border-color:#474f46;background:var(--panel);border-radius:24px}
+.draw-panel{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 51% 40%,#463633 0%,#2e2424 49%,#231d21 100%);border-color:#645051;--muted:#f4cbbe}
+.draw-panel .label{color:#ffd0c4;margin-top:5px}
+.ball-stage{display:grid;place-items:center;width:100%;min-width:0;position:relative;isolation:isolate}
+.ball-stage:before,.ball-stage:after{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(100%,420px);aspect-ratio:1;border:1px solid #f5aa8d42;border-radius:50%;z-index:-1;pointer-events:none}
+.ball-stage:after{width:min(90%,360px);border-style:dashed}
+.ball{width:clamp(165px,23vw,325px);color:#32221f;background:#ffac8e;border:clamp(6px,.7vw,12px) solid #ffc4ae;box-shadow:inset 0 0 0 2px #712f286b,0 9px 0 #120f1455;letter-spacing:-.095em;font-size:clamp(89px,13.2vw,196px);z-index:1}
+.status{position:relative;z-index:1}
+button{color:#eef1e8;background:#272d25;border-color:#505b4e}
+button:hover:not(:disabled){background:#353d32}
+.primary{position:relative;z-index:1;background:var(--accent);border-color:var(--accent);color:#1a2413;border-radius:13px}
+.primary:hover:not(:disabled){background:#efffb3;color:#1a2413}
+.counter{color:var(--accent)}
+progress{appearance:none;width:100%;height:6px;border:0;background:#343c32;border-radius:20px;overflow:hidden;display:block;margin:4px 0 10px}
+progress::-webkit-progress-bar{background:#343c32}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
+.recent{margin-bottom:9px}.recent span:not(.recent-label){background:#3a2929;border-color:#755350;color:#ffc3ad}
+.grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
+.tile{background:#242a23;color:#c9d1c4;border-color:#3d483b;border-radius:8px;aspect-ratio:1.52}
+.tile.drawn{background:var(--accent);border-color:var(--accent);color:#1a2413}
+.tile.latest{background:#ffac8e;border-color:#ffac8e;outline-color:#673c37}
+.settings .legend{display:inline-flex;align-items:center;gap:7px}
+.legend span{width:11px;height:11px;background:var(--accent);border-radius:3px}
+.history{padding-top:8px}
+dialog{background:#1e201d;color:#f1f4eb;border-color:#53654c}dialog button[value=reset]{background:var(--accent);border-color:var(--accent);color:#1a2413}
+@media(max-width:760px){.board{grid-template-columns:1fr}.panel{border-radius:18px}.ball{width:151px;font-size:83px}.ball-stage:before{width:205px}.ball-stage:after{width:174px}.tile{border-radius:5px;aspect-ratio:1;min-height:25px}}
+@media(min-width:950px) and (max-height:800px){.ball{width:min(24vw,31vh);font-size:min(14vw,19vh)}.tile{min-height:0;max-height:4.75vh}.panel{padding:16px}}
+@media(max-width:400px){.head-actions{gap:6px}.range-tag{padding:0 8px}header{row-gap:10px}.grid{gap:3px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="25" height="25" fill="none"><rect x="4" y="4" width="10" height="10" rx="3" fill="currentColor"/><rect x="18" y="4" width="10" height="10" rx="3" stroke="currentColor" stroke-width="2"/><rect x="4" y="18" width="10" height="10" rx="3" stroke="currentColor" stroke-width="2"/><rect x="18" y="18" width="10" height="10" rx="3" fill="currentColor"/></svg></span><div><p class="brand-kicker">Edição de Natal</p><h1>Bingo em Família</h1></div></div>
+ <div class="head-actions"><span class="range-tag">01–90</span><button id="full" type="button">Tela cheia</button></div>
+</header>
+<div class="board">
+ <section class="panel draw-panel" aria-labelledby="draw-label">
+  <h2 class="label" id="draw-label">Última bola</h2>
+  <div class="ball-stage"><div class="ball" id="ball" aria-hidden="true">–</div></div>
+  <p class="status" id="call" role="status" aria-live="polite" aria-atomic="true">Tudo pronto para começar.</p>
+  <button id="draw" class="primary" type="button">Sortear número</button>
+  <p class="hint">No teclado, use <kbd>Espaço</kbd> para sortear.</p>
+ </section>
+ <section class="panel" aria-labelledby="board-label">
+  <div class="panel-head"><h2 id="board-label">Painel de números</h2><p id="counter" class="counter">0 de 90 sorteados</p></div>
+  <progress id="progress" value="0" max="90" aria-label="Progresso do sorteio"></progress>
+  <div class="recent" aria-label="Números mais recentes" id="recent"></div>
+  <ol class="grid" aria-label="Números da rodada" id="grid"></ol>
+  <div class="settings">
+   <span class="hint legend"><span aria-hidden="true"></span> Já saiu</span>
+   <button class="end" id="new" type="button">Nova rodada</button>
+  </div>
+  <details class="history"><summary>Histórico completo</summary><ol id="history" aria-label="Números em ordem de sorteio"></ol></details>
+ </section>
+</div>
+<footer id="storage" aria-live="polite"></footer>
+</main>
+<dialog id="confirmation" aria-labelledby="reset-label"><h2 id="reset-label">Começar nova rodada?</h2><p>Isso limpa os números e o histórico da rodada atual.</p><form method="dialog"><button value="cancel" autofocus>Cancelar</button><button value="reset">Limpar rodada</button></form></dialog>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const key='bingo-natal-90-v1';
+let state={limit:90,drawn:[]};
+function isState(value){
+ return value && value.limit===90 && Array.isArray(value.drawn)
+ && value.drawn.every(n=>Number.isInteger(n)&&n>=1&&n<=value.limit)
+ && new Set(value.drawn).size===value.drawn.length;
+}
+try{const item=JSON.parse(localStorage.getItem(key));if(isState(item))state=item;$('storage').textContent='A rodada fica salva neste navegador.';}
+catch{$('storage').textContent='Este navegador não disponibilizou o salvamento da rodada.';}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(state));}catch{$('storage').textContent='Não foi possível salvar. Deixe esta página aberta até terminar a rodada.';}
+}
+function make(tag,txt,cls){const node=document.createElement(tag);node.textContent=txt;if(cls)node.className=cls;return node;}
+function render(){
+ const {limit,drawn}=state, last=drawn.at(-1), end=drawn.length>=limit, called=new Set(drawn);
+ $('ball').textContent=last??'–';
+ $('call').textContent=last===undefined?'Tudo pronto para começar.':end?'Número '+last+'. Todos os números saíram!':'Saiu o número '+last+'.';
+ $('counter').textContent=drawn.length+' de '+limit+' sorteados';
+ $('progress').value=drawn.length;
+ $('draw').disabled=end;
+ $('draw').textContent=end?'Rodada concluída':'Sortear número';
+ $('new').disabled=!drawn.length;
+ $('grid').replaceChildren(...Array.from({length:limit},(_,i)=>{
+  const n=i+1, hit=called.has(n), item=make('li',n,'tile'+(hit?' drawn':'')+(last===n?' latest':''));
+  item.setAttribute('aria-label',n+(last===n?', último sorteado':hit?', sorteado':', não sorteado'));return item;
+ }));
+ const recent=drawn.slice(-5).reverse();
+ $('recent').replaceChildren(make('span',recent.length?'Recentes:':'Nenhum número sorteado.','recent-label'),...recent.map(n=>make('span',n)));
+ $('history').replaceChildren(...drawn.map(n=>make('li',n)));
+}
+function draw(){
+ const used=new Set(state.drawn);
+ const remaining=Array.from({length:state.limit},(_,i)=>i+1).filter(n=>!used.has(n));
+ if(!remaining.length)return;
+ state.drawn.push(remaining[Math.floor(Math.random()*remaining.length)]);
+ save();render();
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof $('ball').animate==='function')$('ball').animate([{transform:'scale(.92)'},{transform:'scale(1)'}],{duration:190,easing:'ease-out'});
+ if(state.drawn.length===state.limit)$('new').focus();
+}
+function reset(){state.drawn=[];save();render();$('draw').focus();}
+$('draw').addEventListener('click',draw);
+$('new').addEventListener('click',()=>{
+ const dialog=$('confirmation');
+ if(typeof dialog.showModal==='function'){dialog.returnValue='cancel';dialog.showModal();}
+ else if(window.confirm('Limpar os números desta rodada?'))reset();
+});
+$('confirmation').addEventListener('close',()=>{if($('confirmation').returnValue==='reset')reset();});
+$('full').addEventListener('click',async()=>{
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
+ catch{$('storage').textContent='Tela cheia não disponível aqui. No computador, tente F11.';}
+});
+document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia';});
+document.addEventListener('keydown',event=>{
+ if(event.code!=='Space'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||$('confirmation').open)return;
+ if(event.target instanceof Element&&event.target.closest('input,select,textarea,a,button,summary,[contenteditable]')){
+  if(event.target===$('draw')&&event.repeat)event.preventDefault();return;
+ }
+ event.preventDefault();if(!event.repeat)draw();
+});
+render();
+</script>
+</body>
+</html>
