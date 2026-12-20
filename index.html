@@ -116,7 +116,7 @@ body{background:radial-gradient(ellipse at 36% 0%,#87283b 0,#5d1827 49%,#370e18 
   </div>
   <div class="draw-controls">
    <div><p class="call" id="call" role="status" aria-live="polite" aria-atomic="true">Tudo pronto para começar.</p>
-    <p id="countdown"><span id="countdown-label">Automático · intervalo de 6 s</span><span id="clock" aria-hidden="true"></span></p>
+    <p id="countdown"><span id="countdown-label">Automático · intervalo de 8 s</span><span id="clock" aria-hidden="true"></span></p>
     <p id="countdown-meta" class="sr-only" role="status"></p></div>
    <div class="actions"><button id="draw" class="primary" type="button">Começar sorteio</button><button type="button" id="manual">Sortear manualmente</button></div>
   </div>
@@ -139,14 +139,14 @@ const $=id=>document.getElementById(id);
 const key='bingo-natal-90-v1';
 let state={limit:90,drawn:[]};
 let mixTimer=null;
-const nextIn=6000;
+const nextIn=8000;
 let automatic=false, clockId=null, deadline=0, remaining=nextIn;
 function finished(){return state.drawn.length>=state.limit;}
 function showCountdown(){
  const active=clockId!==null;
  const seconds=Math.max(1,Math.ceil((active?deadline-performance.now():remaining)/1000));
  $('countdown-label').textContent=mixTimer!==null?'Misturando as bolas…':finished()?'Fim da rodada':automatic?(active?'Próximo número em':'Preparando o próximo número'):
-  state.drawn.length?(remaining<nextIn?'Pausado · faltam':'Automático pausado'):'Automático · intervalo de 6 s';
+  state.drawn.length?(remaining<nextIn?'Pausado · faltam':'Automático pausado'):'Automático · intervalo de 8 s';
  $('clock').textContent=!finished()&&(active||(!automatic&&remaining<nextIn))?seconds+' s':'';
 }
 function stopCountdown(keep=false){
