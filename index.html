@@ -94,6 +94,56 @@ body{background:radial-gradient(ellipse at 36% 0%,#87283b 0,#5d1827 49%,#370e18 
 .tile{background:#662437;border-color:#934856}
 .tile.drawn,.recent span:not(.recent-label){background:#451523}
 @media(prefers-reduced-motion:reduce){.festive-bulb{opacity:.94;animation:none}}
+
+/* In presentation mode the board tracks the available screen height. */
+.is-presentation main, :fullscreen main{
+ width:100%;max-width:1680px;height:100vh;height:100dvh;min-height:310px;
+ display:flex;flex-direction:column;gap:6px;
+ padding:clamp(22px,4vh,34px) clamp(22px,3.6vw,56px) clamp(18px,3vh,30px)
+}
+.is-presentation header,:fullscreen header{flex:none;margin:0;gap:5px 12px;flex-wrap:nowrap}
+.is-presentation h1,:fullscreen h1{font-size:clamp(22px,min(4.4vw,6vh),49px)}
+.is-presentation .kicker,:fullscreen .kicker{font-size:9px;margin-bottom:2px}
+.is-presentation button,:fullscreen button{min-height:34px;font-size:12px;padding:5px 9px}
+.is-presentation #full,:fullscreen #full{white-space:nowrap}
+.is-presentation .board,:fullscreen .board{
+ flex:1;min-height:0;grid-template-columns:minmax(0,1.34fr) minmax(240px,1fr);gap:8px;align-items:stretch
+}
+.is-presentation .board>section:first-child,:fullscreen .board>section:first-child{display:flex;flex-direction:column;min-height:0}
+.is-presentation .stage-wrap,:fullscreen .stage-wrap{flex:1;min-height:50px;aspect-ratio:auto}
+.is-presentation .reveal,:fullscreen .reveal{top:8%;height:84%}
+.is-presentation .ball-wrap,:fullscreen .ball-wrap{width:min(100%,18vh,210px)}
+.is-presentation .ball-face,:fullscreen .ball-face{font-size:clamp(25px,min(8vw,9vh),96px)}
+.is-presentation .draw-controls,:fullscreen .draw-controls{flex:none;padding:5px 8px;gap:4px 8px}
+.is-presentation .call,:fullscreen .call{font-size:clamp(12px,2.15vh,19px)}
+.is-presentation #countdown,:fullscreen #countdown{min-height:15px;font-size:11px}
+.is-presentation #clock,:fullscreen #clock{font-size:15px}
+.is-presentation .ledger,:fullscreen .ledger{display:flex;flex-direction:column;padding:6px 8px;min-height:0;overflow:auto}
+.is-presentation .panel-head,:fullscreen .panel-head{gap:2px 6px}
+.is-presentation .ledger h2,:fullscreen .ledger h2{font-size:clamp(13px,2.8vh,19px)}
+.is-presentation .counter,:fullscreen .counter{font-size:11px}
+.is-presentation progress,:fullscreen progress{flex:none;height:3px;margin:4px 0}
+.is-presentation .recent,:fullscreen .recent{flex:none;min-height:16px;margin:0 0 4px;font-size:11px}
+.is-presentation .recent span:not(.recent-label),:fullscreen .recent span:not(.recent-label){padding:0 4px;min-width:18px}
+.is-presentation .grid,:fullscreen .grid{flex:1;min-height:126px;grid-template-rows:repeat(9,minmax(0,1fr));gap:2px}
+.is-presentation .tile,:fullscreen .tile{aspect-ratio:auto;line-height:1;font-size:clamp(11px,2.65vh,24px);border-radius:4px}
+.is-presentation .settings,:fullscreen .settings{margin-top:4px;font-size:10px;gap:2px 5px}
+.is-presentation .settings button,:fullscreen .settings button{min-height:25px}
+.is-presentation .history,:fullscreen .history{margin:1px 0 0;font-size:11px}
+.is-presentation .history summary,:fullscreen .history summary{padding:2px 0}
+.is-presentation .history ol,:fullscreen .history ol{max-height:20vh;overflow:auto}
+.is-presentation footer,:fullscreen footer{flex:none;margin-top:0;gap:2px 8px;font-size:10px}
+@media(orientation:portrait) and (max-width:760px){
+ .is-presentation main,:fullscreen main{min-height:480px;padding:23px 21px 19px}
+ .is-presentation .board,:fullscreen .board{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(168px,.86fr) minmax(216px,1.14fr)}
+ .is-presentation .draw-controls,:fullscreen .draw-controls{padding:4px 7px}
+ .is-presentation footer,:fullscreen footer{font-size:9px}
+}
+@media(max-height:450px) and (orientation:landscape){
+ .is-presentation main,:fullscreen main{padding:17px 23px 15px;gap:4px}
+ .is-presentation header,:fullscreen header{gap:4px 10px}
+ .is-presentation button,:fullscreen button{min-height:26px}
+}
 </style>
 </head>
 <body>
@@ -106,7 +156,7 @@ body{background:radial-gradient(ellipse at 36% 0%,#87283b 0,#5d1827 49%,#370e18 
 <main>
 <header>
  <div><p class="kicker">Especial de Natal · 1 a 90</p><h1>Bingo de Natal</h1></div>
- <div class="head-actions"><button id="full" type="button">Tela cheia</button></div>
+ <div class="head-actions"><button id="full" type="button" aria-pressed="false">Tela cheia</button></div>
 </header>
 <div class="board">
  <section class="panel" aria-label="Sorteador de bingo">
@@ -255,11 +305,24 @@ $('new').addEventListener('click',()=>{
  else if(window.confirm('Limpar os números desta rodada?'))reset();
 });
 $('confirmation').addEventListener('close',()=>{if($('confirmation').returnValue==='reset')reset();});
+let fallbackPresentation=false;
+function syncPresentation(){
+ const on=Boolean(document.fullscreenElement)||fallbackPresentation;
+ document.documentElement.classList.toggle('is-presentation',on);
+ $('full').textContent=on?'Sair da tela cheia':'Tela cheia';
+ $('full').setAttribute('aria-pressed',String(on));
+ if(on)window.scrollTo(0,0);
+}
 $('full').addEventListener('click',async()=>{
- try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
- catch{$('storage').textContent='Tela cheia não disponível aqui. No computador, tente F11.';}
+ if(fallbackPresentation){fallbackPresentation=false;syncPresentation();return;}
+ try{
+  if(document.fullscreenElement)await document.exitFullscreen();
+  else await document.documentElement.requestFullscreen();
+ }catch{
+  if(!document.fullscreenElement){fallbackPresentation=true;syncPresentation();}
+ }
 });
-document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'Sair da tela cheia':'Tela cheia';});
+document.addEventListener('fullscreenchange',syncPresentation);
 document.addEventListener('keydown',event=>{
  if(event.code!=='Space'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||$('confirmation').open)return;
  if(event.target instanceof Element&&event.target.closest('input,select,textarea,a,button,summary,[contenteditable]')){
