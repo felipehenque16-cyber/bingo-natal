@@ -33,6 +33,29 @@ dialog{width:min(92vw,430px);border:1px solid var(--line);border-radius:14px;bac
 @media(max-width:830px){.board{grid-template-columns:minmax(0,1fr)}.tile{aspect-ratio:1.46;font-size:clamp(13px,3vw,20px)}.ball-face{font-size:clamp(35px,15vw,106px)}}
 @media(max-width:470px){header{margin-bottom:10px}.stage-wrap{aspect-ratio:1.45}.draw-controls{padding:10px}.actions{display:grid;width:100%;grid-template-columns:1fr 1fr;gap:6px}.actions button{font-size:12px;padding-inline:6px}.range-tag{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+
+/* Christmas palette: red surfaces, with gold numbers at readable contrast. */
+:root{background:#651122;color:#fff7e9;--gold:#ffdc89;--muted:#f4dade;--line:#b45b64}
+body{background:radial-gradient(ellipse at 26% 0%,#ad273a 0,#7e162b 49%,#4e0d1d 100%);min-height:100vh}
+.kicker,.range-tag,.counter,#clock{color:var(--gold)}
+.panel,.ledger{background:#661429}.draw-controls{background:#761a2c}
+.stage-wrap{background:linear-gradient(180deg,#e49399 0%,#bd4a5b 69.8%,#963044 70.3%,#771e34 100%)}
+.stage-wrap:before{background:radial-gradient(ellipse at 23% 4%,#ffd9ccbb,transparent 67%)}
+.reveal-label{color:#34111b}
+.ball-face,.stage-wrap.mixing .ball-face:not(:empty){color:#775008}
+button{background:#7a1b2e;border-color:#c27678;color:#fff6e6}
+button:hover:not(:disabled){background:#922638}
+.primary,dialog button[value=reset]{background:#f3cb76;border-color:#f3cb76;color:#39141d}
+.primary:hover:not(:disabled),dialog button[value=reset]:hover{background:#ffe0a0;color:#39141d}
+button:focus-visible,summary:focus-visible{outline-color:#ffe3a2}
+progress,progress::-webkit-progress-bar{background:#96364a}
+progress::-webkit-progress-value{background:#f3cb76}
+progress::-moz-progress-bar{background:#f3cb76}
+.tile{background:#7e2135;border-color:#a74958;color:var(--gold)}
+.tile.drawn,.recent span:not(.recent-label){background:#461021;border-color:#b47562;color:#ffe2a1}
+.tile.latest{background:#35101d;border-color:#f3cb76;color:#ffe1a0;box-shadow:inset 0 0 0 1px #f3cb76}
+.history summary{color:#fff2d8}.history li{color:var(--gold)}
+dialog{background:#661429;color:#fff5e5}
 </style>
 </head>
 <body>
