@@ -255,12 +255,12 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <h2 id="card-qr-label">Pegue sua cartela</h2>
  <p>Aponte a câmera do celular para o QR. Cada pessoa pode abrir e marcar a própria cartela.</p>
  <svg id="round-qr-svg" class="qr-image" role="img" aria-label="QR da cartela desta rodada" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"></svg>
- <p class="round-badge" id="host-round-badge"></p><a id="round-card-link" href="https://bingo-natal-alpha.vercel.app/?cartela=1" target="_blank" rel="noopener">Abrir cartela por link</a>
+ <p class="round-badge" id="host-round-badge" hidden></p><a id="round-card-link" href="https://bingo-natal-alpha.vercel.app/?cartela=1" target="_blank" rel="noopener">Abrir cartela por link</a>
  <form method="dialog"><button autofocus>Fechar</button></form>
 </dialog>
 <section id="card-page" class="card-page" aria-labelledby="card-title" hidden>
  <p class="kicker">Bingo de Natal · 1 a 90</p>
- <h1 id="card-title">Minha cartela</h1><p class="round-badge" id="card-round-badge"></p>
+ <h1 id="card-title">Minha cartela</h1><p class="round-badge" id="card-round-badge" hidden></p>
  <p class="intro">Toque no número quando ele sair no telão. Toque de novo pra desmarcar.</p>
  <fieldset class="marker-picker" id="marker-picker">
   <legend>Cor da marcação</legend>
