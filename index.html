@@ -2746,7 +2746,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 function refreshControls(){
- $('draw').textContent=finished()?'Rodada concluída':automatic?'Pausar sorteio':state.drawn.length?'Retomar sorteio':'Começar sorteio';
+ const hasWinner=Array.isArray(state.confirmed)&&state.confirmed.length>0;
+ $('draw').textContent=finished()?'Rodada concluída':automatic?'Pausar sorteio':hasWinner?'Continuar jogo':state.drawn.length?'Retomar sorteio':'Começar sorteio';
  $('manual').disabled=automatic||mixTimer!==null||finished();
  showCountdown();
 }
@@ -3156,7 +3157,7 @@ $('verify-confirm').addEventListener('click',()=>{
  const v=verification();
  if(!v.valid||v.missing.length||v.already)return;
  state.confirmed=[...v.confirmed,{signature:v.signature,name:$('verify-player-name').value.trim().slice(0,40)}];
- save();renderVerification();renderWinner();
+ save();renderVerification();renderWinner();refreshControls();
  const dlg=$('verify-card');if(typeof dlg.close==='function')dlg.close();else dlg.removeAttribute('open');
  $('winner-board').focus({preventScroll:true});
 });
