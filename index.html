@@ -392,7 +392,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
   <p id="card-status" class="card-status" role="status"></p><button id="claim-open" class="primary" type="button" hidden>Avisar anfitrião</button>
  </div>
  <div class="card-actions">
-  <span>Quando começar outra rodada, você pode atualizar a cartela aqui.</span>
+  <span>Com a cartela completa, você pode trocar quando o anfitrião iniciar uma nova rodada.</span>
  </div>
  <div class="round-update" id="round-update" hidden><p role="status">Começou uma nova rodada. Quer atualizar sua cartela?</p></div>
  <p id="player-sync-note" role="status"></p>
@@ -3104,6 +3104,7 @@ function initCard(){
   const n=card.marked.length;
   $('card-status').textContent=n===15?(card.claimSent?'Pedido de bingo enviado. Aguarde a confirmação no telão.':'Cartela completa! O anfitrião ainda precisa confirmar.'):n+' de 15 números marcados';
   $('claim-open').hidden=!(playerRoom&&n===15&&!card.claimSent);
+  if(playerRoom)showPending();
  };
  const renderCard=()=>{
   $('card-board').replaceChildren(...card.grid.flat().map(n=>{
@@ -3162,12 +3163,13 @@ function initCard(){
 
  const updateBlocks=[$('round-update'),$('round-update-dialog')],updateActions=[$('accept-round'),$('accept-round-dialog')];
  let roundCheckTask=null;
- const showPending=()=>{for(const block of updateBlocks)block.hidden=!pending;};
+ const eligibleForNewCard=()=>Boolean(pending&&card?.marked.length===15);
+ const showPending=()=>{const visible=eligibleForNewCard();for(const block of updateBlocks)block.hidden=!visible;$('accept-round').hidden=!visible;};
  const reportUpdate=message=>{
   $('player-sync-note').textContent=message;
   $('round-update-dialog-note').textContent=message;
  };
- $('accept-round').hidden=false;
+ showPending();
  try{const active=localStorage.getItem(activeKey);if(validRound(active))displayRound(active,false,true).catch(()=>{});}catch{}
  function checkRound(manual=false){
   if((document.hidden&&!manual)||updatingRound)return Promise.resolve(false);
@@ -3192,13 +3194,8 @@ function initCard(){
   return roundCheckTask;
  }
  async function acceptRound(){
-  if(updatingRound||updateActions[0].disabled)return;
+  if(updatingRound||updateActions[0].disabled||!eligibleForNewCard())return;
   for(const button of updateActions)button.disabled=true;
-  if(!pending){
-   reportUpdate('Verificando a rodada…');
-   const reached=await checkRound(true);
-   if(!pending){if(reached)reportUpdate('Você já está na rodada atual. Sua cartela não mudou.');for(const button of updateActions)button.disabled=false;return;}
-  }
   const request=pending;
   updatingRound=true;
   reportUpdate('Carregando a nova cartela…');
