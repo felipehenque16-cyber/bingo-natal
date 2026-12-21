@@ -2720,7 +2720,7 @@ function ensureRoom(){
  if(openingRoom)return openingRoom;
  const config=liveConfig()||pendingRoom||(pendingRoom={id:randomId(16),key:randomId(32)});
  const round=validRound(state.round)?state.round:nextRoundId();
- openingRoom=syncRequest(config.id,'PUT',config.key,{round}).then(result=>{state.live=config;if(!validRound(state.round))state.round=result.round;save();return {...config,...result};}).finally(()=>{openingRoom=null;});
+ openingRoom=syncRequest(config.id,'PUT',config.key,{round,unique:true}).then(result=>{state.live=config;if(!validRound(state.round))state.round=result.round;save();return {...config,...result};}).finally(()=>{openingRoom=null;});
  return openingRoom;
 }
 let mixTimer=null;
@@ -3043,14 +3043,28 @@ function initCard(){
  playerName.addEventListener('input',()=>{shareStatus.textContent='';shareLabel();});
  let card=null,cardKey='',currentRound='',pending=null,lastRevision=0,checking=false;
  const activeKey='bingo-natal-current-room:'+playerRoom;
- const displayRound=round=>{
-  currentRound=round;
-  cardKey=cardKeyBase+(round?':'+round:'');
-  card=null;
-  try{const saved=JSON.parse(localStorage.getItem(cardKey));if(validCard(saved))card=saved;}catch{}
-  if(!card)card=generateCard();
+ const displayRound=async(round,unique=false,restoreOnly=false)=>{
+  const candidateKey=cardKeyBase+(round?':'+round:'');
+  let candidate=null;
+  try{const saved=JSON.parse(localStorage.getItem(candidateKey));if(validCard(saved))candidate=saved;}catch{}
+  if(restoreOnly&&!candidate)return false;
+  if(unique&&(!candidate||!candidate.issued)){
+   const response=await fetch(syncApi+playerRoom+'/issue',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(6500),headers:{'Content-Type':'application/json',Authorization:'Bearer '+deviceKey()},body:JSON.stringify({round})});
+   const result=await response.json();
+   if(!response.ok){
+    if(result.error==='room_full')throw Error('room_full');
+    throw Error('cartela_indisponivel');
+   }
+   const allocated={grid:result.grid,marked:[],issued:true};
+   if(!validCard(allocated))throw Error('cartela_invalida');
+   if(candidate&&JSON.stringify(candidate.grid)===JSON.stringify(allocated.grid))Object.assign(allocated,{marked:candidate.marked,registeredName:candidate.registeredName,celebrated:candidate.celebrated});
+   candidate=allocated;
+  }
+  if(!candidate)candidate=generateCard();
+  currentRound=round;cardKey=candidateKey;card=candidate;
   if(playerRoom){try{localStorage.setItem(activeKey,round);}catch{}}
   saveCard();renderCard();shareStatus.textContent='';shareLabel();
+  return true;
  };
  const saveCard=()=>{try{localStorage.setItem(cardKey,JSON.stringify(card));}catch{$('card-storage').textContent='Não foi possível salvar. Deixe a cartela aberta até o fim.';}};
  const updateStatus=()=>{
@@ -3080,7 +3094,7 @@ function initCard(){
   $('player-sync-note').textContent='Para receber atualizações sem outro QR, abra a cartela uma vez pelo QR atualizado do telão.';
   return;
  }
- try{const active=localStorage.getItem(activeKey);if(validRound(active))displayRound(active);}catch{}
+ try{const active=localStorage.getItem(activeKey);if(validRound(active))displayRound(active,false,true).catch(()=>{});}catch{}
  async function checkRound(){
   if(document.hidden||checking)return;
   checking=true;
@@ -3091,19 +3105,23 @@ function initCard(){
    if(result.revision<lastRevision)return;
    lastRevision=result.revision;
    note.textContent='';
-   if(!card){displayRound(result.round);return;}
-   pending=currentRound===result.round?null:result.round;
+   if(!card){await displayRound(result.round,Boolean(result.uniqueCards));return;}
+   pending=currentRound===result.round?null:{round:result.round,unique:Boolean(result.uniqueCards)};
    $('round-update').hidden=!pending;
-  }catch{note.textContent=card?'Sem conexão com a rodada. Sua cartela continua salva.':'Não consegui acessar a rodada. Confira a conexão; vou tentar novamente.';}
+  }catch(error){note.textContent=error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':card?'Sem conexão com a rodada. Sua cartela continua salva.':'Não consegui carregar a cartela. Já vou tentar novamente.';}
   finally{checking=false;}
  }
- $('accept-round').addEventListener('click',()=>{
-  if(!pending)return;
-  const round=pending;
-  pending=null;$('round-update').hidden=true;
-  if($('bingo-celebration').open&&typeof $('bingo-celebration').close==='function')$('bingo-celebration').close();
-  displayRound(round);
-  $('card-board').querySelector('button')?.focus();
+ $('accept-round').addEventListener('click',async()=>{
+  if(!pending||checking)return;
+  const request=pending,button=$('accept-round'),note=$('player-sync-note');
+  checking=true;button.disabled=true;
+  try{
+   await displayRound(request.round,request.unique);
+   pending=null;$('round-update').hidden=true;note.textContent='';
+   if($('bingo-celebration').open&&typeof $('bingo-celebration').close==='function')$('bingo-celebration').close();
+   $('card-board').querySelector('button')?.focus();
+  }catch(error){note.textContent=error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':'Ainda não consegui pegar a nova cartela. A anterior foi mantida.';}
+  finally{checking=false;button.disabled=false;}
  });
  setInterval(checkRound,5000+Math.floor(Math.random()*1200));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRound();});
@@ -3141,7 +3159,7 @@ async function startNextRound(){
   const room=await ensureRoom();
   const desired=validRound(state.pendingRound)?state.pendingRound:nextRoundId();
   state.pendingRound=desired;save();
-  const res=await syncRequest(room.id,'POST',room.key,{revision:room.revision,round:desired});
+  const res=await syncRequest(room.id,'POST',room.key,{revision:room.revision,round:desired,unique:true});
   delete state.pendingRound;
   status.textContent='Nova rodada enviada. Os jogadores já podem atualizar a cartela.';
   reset(res.round);
