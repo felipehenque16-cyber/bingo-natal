@@ -343,7 +343,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
   <progress id="progress" value="0" max="90" aria-label="Progresso do sorteio"></progress>
   <div class="history-strip"><strong>Histórico</strong><div class="history-scroll" tabindex="0" aria-label="Números em ordem de sorteio" id="history-strip-numbers"></div></div>
   <ol class="grid" aria-label="Números da rodada" id="grid"></ol>
-  <div class="settings"><button id="show-verify" type="button">Conferir cartela</button><button id="new" type="button">Nova rodada</button></div>
+  <div class="settings"><button id="new" type="button">Nova rodada</button></div>
   <details class="history"><summary>Histórico completo</summary><ol id="history" aria-label="Números em ordem de sorteio"></ol></details>
  </section>
 </div>
@@ -360,11 +360,8 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <form method="dialog"><button class="primary" autofocus>Voltar ao sorteio</button></form>
 </dialog>
 <dialog id="verify-card" aria-labelledby="verify-title">
- <h2 id="verify-title">Conferir cartela</h2>
- <p>Busque o nome da pessoa. Os 15 números são carregados da cartela enviada e não podem ser editados aqui.</p>
- <label class="verify-field">Buscar pelo nome<input id="verify-player-name" maxlength="40" placeholder="Primeiro nome ou nome completo"></label>
- <div id="verify-lookup-state" role="status"></div>
- <div id="verify-matches" aria-label="Cartelas encontradas"></div>
+ <h2 id="verify-title">Pedido de bingo</h2>
+ <p id="verify-player">Cartela enviada pelo jogador.</p>
  <div class="verify-summary" id="verify-summary" role="status"></div>
  <ul class="verify-grid" id="verify-grid" aria-label="Conferência dos números"></ul>
  <p class="verify-confirmed" id="verify-confirmed"></p>
@@ -3302,58 +3299,23 @@ function renderVerification(){
   const hit=!v.missing.includes(n),li=make('li','',hit?'is-hit':'is-pending');
   li.append(make('strong',n),make('span',hit?'Saiu':'Falta'));return li;
  }));
- $('verify-summary').textContent=v.already?'Esta cartela já foi confirmada.':v.valid?(v.missing.length?'Ainda faltam: '+v.missing.join(', ')+'.':'Os 15 números já saíram. Você pode confirmar o bingo.'):'Busque o nome ou abra um pedido de bingo do telão.';
+ $('verify-summary').textContent=v.already?'Esta cartela já foi confirmada.':v.valid?(v.missing.length?'Ainda faltam: '+v.missing.join(', ')+'.':'Os 15 números já saíram. Você pode confirmar o bingo.'):'Aguardando uma cartela enviada pelo celular.';
  $('verify-confirm').disabled=!v.valid||v.missing.length>0||v.already;
  $('verify-confirmed').textContent=v.confirmed.length?'Confirmados: '+v.confirmed.map(x=>x.name||'Sem nome').join(', ')+'.':'';
 }
 
-let lookupTimer=null,lookupToken=0,selectedTicket=null;
-const lookupState=$('verify-lookup-state'),lookupMatches=$('verify-matches');
-const normalizeLookup=value=>value.normalize('NFKD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
-function pickRegisteredCard(person,keepTypedName=false){
+
+let selectedTicket=null;
+function openBingoRequest(person){
  const numbers=person.numbers;
  if(!Array.isArray(numbers)||numbers.length!==15||new Set(numbers).size!==15||!numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=90))return;
- selectedTicket={name:person.name,round:state.round,numbers:numbers.slice().sort((a,b)=>a-b)};
- if(!keepTypedName)$('verify-player-name').value=person.name;
- lookupMatches.replaceChildren();
- lookupState.textContent='Cartela de '+person.name+' carregada. Confira os números destacados.';
- renderVerification();
-}
-$('verify-player-name').addEventListener('input',()=>{
- const own=liveConfig(),field=$('verify-player-name'),name=field.value.trim();
- const request=++lookupToken;
- clearTimeout(lookupTimer);lookupMatches.replaceChildren();lookupState.textContent='';selectedTicket=null;renderVerification();
- if(name.length<2)return;
- if(!own){lookupState.textContent='Abra Cartelas · QR neste navegador para buscar os jogadores desta sala.';return;}
- lookupTimer=setTimeout(async()=>{
-  lookupState.textContent='Procurando cartela…';
-  try{
-   const result=await fetch(syncApi+own.id+'/cards/search',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'Content-Type':'application/json',Authorization:'Bearer '+own.key},body:JSON.stringify({name})});
-   if(!result.ok)throw Error('lookup');
-   const data=await result.json();
-   if(request!==lookupToken||!$('verify-card').open)return;
-   const matches=data.matches.filter(person=>typeof person.name==='string');
-   const exact=matches.filter(person=>normalizeLookup(person.name)===normalizeLookup(name));
-   if(exact.length===1){pickRegisteredCard(exact[0],true);return;}
-   if(matches.length===1){pickRegisteredCard(matches[0],true);return;}
-   lookupState.textContent=matches.length?'Escolha a cartela. Se houver nomes iguais, compare os primeiros números.':'Não encontrei esse nome nesta rodada. Peça para a pessoa tocar em Enviar cartela ao anfitrião.';
-   lookupMatches.replaceChildren(...matches.map((person,i)=>{
-    const same=matches.filter(p=>normalizeLookup(p.name)===normalizeLookup(person.name)).length>1;
-    const label=same?person.name+' ('+person.numbers.slice(0,3).join(', ')+'…)':person.name;
-    const button=make('button',label);button.type='button';
-    button.addEventListener('click',()=>pickRegisteredCard(person));return button;
-   }));
-  }catch{if(request===lookupToken&&$('verify-card').open)lookupState.textContent='Não consegui buscar online. Confira a conexão e tente o nome novamente.';}
- },280);
-});
-
-$('show-verify').addEventListener('click',()=>{
- lookupToken++;clearTimeout(lookupTimer);selectedTicket=null;lookupMatches.replaceChildren();lookupState.textContent='';
  pauseAutomatic();
- $('verify-player-name').value='';
+ selectedTicket={name:person.name,round:state.round,numbers:numbers.slice().sort((a,b)=>a-b)};
+ $('verify-player').textContent='Cartela de '+person.name;
  renderVerification();
- const dlg=$('verify-card');if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
-});
+ const dlg=$('verify-card');
+ if(typeof dlg.showModal==='function'){if(!dlg.open)dlg.showModal();}else dlg.setAttribute('open','');
+}
 $('verify-confirm').addEventListener('click',()=>{
  const v=verification();
  if(!v.valid||v.missing.length||v.already)return;
@@ -3387,8 +3349,7 @@ function renderClaims(){
   const b=make('button',label,person.count===15?'primary':'');
   b.type='button';
   b.addEventListener('click',()=>{
-   $('show-verify').click();
-   pickRegisteredCard(person);
+   openBingoRequest(person);
   });
   return b;
  }));
