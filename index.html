@@ -195,6 +195,22 @@ button.card-cell[aria-pressed="true"]{background:#f9d682;border-color:#fff1ca;co
  100%{transform:translate3d(var(--end-x),calc(100vh + 45px),0) rotate(var(--turn))}
 }
 @media(prefers-reduced-motion:reduce){.bingo-confetti{display:none}}
+
+.card-page{--mark-fill:#f9d682;--mark-edge:#ad7b37}
+.card-page[data-marker="dourado"]{--mark-fill:#f9d682;--mark-edge:#ad7b37}
+.card-page[data-marker="verde"]{--mark-fill:#a8e2ba;--mark-edge:#58936b}
+.card-page[data-marker="azul"]{--mark-fill:#a9d8ff;--mark-edge:#558fbf}
+.card-page[data-marker="rosa"]{--mark-fill:#ffb4c9;--mark-edge:#ba6587}
+.card-page[data-marker="lilas"]{--mark-fill:#d8c4ff;--mark-edge:#8c6db8}
+button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:var(--mark-fill);color:#2f1823;box-shadow:inset 0 -3px 0 var(--mark-edge)}
+.marker-picker{padding:0;border:0;margin:16px 0 0;min-width:0}
+.marker-picker legend{padding:0;margin:0 0 5px;color:#fff2dc;font-size:13px;font-weight:800}
+.marker-options{display:flex;flex-wrap:wrap;gap:2px 4px}
+.marker-option{display:inline-flex;position:relative}
+.marker-swatch{display:flex;align-items:center;gap:5px;min-height:44px;padding:5px 7px;border:1px solid transparent;border-radius:9px;color:#f8e9e6;font-size:12px;cursor:pointer}
+.marker-swatch::before{content:"";width:16px;height:16px;flex:none;border-radius:50%;border:1px solid #f8e9e666;background:var(--swatch)}
+.marker-option input:checked+.marker-swatch{border-color:#f7d99d;background:#4a1727;font-weight:800}
+.marker-option input:focus-visible+.marker-swatch{outline:2px solid #ffe3a2;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -246,6 +262,16 @@ button.card-cell[aria-pressed="true"]{background:#f9d682;border-color:#fff1ca;co
  <p class="kicker">Bingo de Natal · 1 a 90</p>
  <h1 id="card-title">Minha cartela</h1><p class="round-badge" id="card-round-badge"></p>
  <p class="intro">Toque no número quando ele sair no telão. Toque de novo pra desmarcar.</p>
+ <fieldset class="marker-picker" id="marker-picker">
+  <legend>Cor da marcação</legend>
+  <div class="marker-options">
+   <label class="marker-option"><input class="sr-only" type="radio" name="marker-color" value="dourado" checked><span class="marker-swatch" style="--swatch:#f9d682">Dourado</span></label>
+   <label class="marker-option"><input class="sr-only" type="radio" name="marker-color" value="verde"><span class="marker-swatch" style="--swatch:#a8e2ba">Verde</span></label>
+   <label class="marker-option"><input class="sr-only" type="radio" name="marker-color" value="azul"><span class="marker-swatch" style="--swatch:#a9d8ff">Azul</span></label>
+   <label class="marker-option"><input class="sr-only" type="radio" name="marker-color" value="rosa"><span class="marker-swatch" style="--swatch:#ffb4c9">Rosa</span></label>
+   <label class="marker-option"><input class="sr-only" type="radio" name="marker-color" value="lilas"><span class="marker-swatch" style="--swatch:#d8c4ff">Lilás</span></label>
+  </div>
+ </fieldset>
  <div class="card-shell">
   <div class="card-board" id="card-board" role="group" aria-label="Números da cartela"></div>
   <p id="card-status" class="card-status" role="status"></p>
@@ -2854,7 +2880,27 @@ function validCard(card){
  const available=new Set(card.grid.flat().filter(x=>x!==null));
  return new Set(card.marked).size===card.marked.length&&card.marked.every(n=>available.has(n));
 }
+const markerColorKey='bingo-natal-marker-color-v1';
+const markerColors=new Set(["dourado","verde","azul","rosa","lilas"]);
+function initMarkerColors(){
+ const picker=$('marker-picker');
+ const apply=color=>{
+  if(!markerColors.has(color))color='dourado';
+  $('card-page').dataset.marker=color;
+  picker.querySelector('input[value="'+color+'"]').checked=true;
+ };
+ let preferred='dourado';
+ try{preferred=localStorage.getItem(markerColorKey)||preferred;}catch{}
+ apply(preferred);
+ picker.addEventListener('change',event=>{
+  const color=event.target.value;
+  if(event.target.name!=='marker-color'||!markerColors.has(color))return;
+  apply(color);
+  try{localStorage.setItem(markerColorKey,color);}catch{}
+ });
+}
 function initCard(){
+ initMarkerColors();
  document.body.classList.add('card-mode');
  document.querySelector('main').hidden=true;
  $('card-page').hidden=false;
