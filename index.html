@@ -231,6 +231,19 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
 .verify-grid strong{font-size:16px}
 .verify-confirmed{font-size:13px;margin:10px 0;color:#ffe3a1;overflow-wrap:anywhere}
 #verify-card form{flex-wrap:wrap}
+
+.winner-board{flex:none;min-width:0;display:grid;grid-template-columns:minmax(115px,.65fr) minmax(0,1fr);align-items:center;gap:8px;padding:9px 12px;background:#4c1123;border-top:1px solid #c98d62;color:#ffe5a1}
+.winner-heading{display:flex;align-items:center;gap:7px;min-width:0}.winner-heading>div{min-width:0}
+.winner-heading p{font-size:10px;line-height:1.15;color:#ffe4ac;text-transform:uppercase;letter-spacing:.08em;font-weight:750}
+.winner-heading h2{font-size:clamp(14px,2.5vw,23px);line-height:1.2;overflow-wrap:anywhere;margin:2px 0 0}
+.winner-numbers{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:0;margin:0;list-style:none}
+.winner-numbers li{display:grid;place-items:center;min-height:19px;border:1px solid #dca761;border-radius:4px;background:#f3cb76;color:#411624;font-weight:820;font-variant-numeric:tabular-nums;font-size:clamp(11px,1.6vw,16px);line-height:1.1}
+@media(max-width:530px){.winner-board{grid-template-columns:1fr;gap:4px;padding:6px 8px}.winner-numbers{grid-template-columns:repeat(15,minmax(0,1fr));gap:2px}.winner-numbers li{font-size:10px;min-height:16px}}
+@media(orientation:portrait) and (max-width:760px){
+ .is-presentation main.has-winner,:fullscreen main.has-winner{min-height:540px}
+ .is-presentation main.has-winner .board,:fullscreen main.has-winner .board{grid-template-rows:minmax(215px,1fr) minmax(216px,1fr)}
+}
+@media(orientation:landscape) and (max-height:450px){.winner-board{padding:4px 7px;gap:4px}.winner-heading h2{font-size:14px}.winner-numbers li{min-height:15px;font-size:11px}}
 </style>
 </head>
 <body>
@@ -257,6 +270,10 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
     <p id="countdown-meta" class="sr-only" role="status"></p></div>
    <div class="actions"><button id="draw" class="primary" type="button">Começar sorteio</button><button type="button" id="manual">Sortear manualmente</button></div>
   </div>
+  <aside id="winner-board" class="winner-board" aria-label="Ganhador confirmado" tabindex="-1" hidden>
+   <div class="winner-heading"><span aria-hidden="true">🏆</span><div><p>Ganhador confirmado</p><h2 id="winner-name"></h2></div></div>
+   <ol class="winner-numbers" id="winner-numbers" aria-label="Números sorteados da cartela ganhadora"></ol>
+  </aside>
  </section>
  <section class="panel ledger" aria-labelledby="board-label">
   <div class="panel-head"><h2 id="board-label">Números da rodada</h2><p id="counter" class="counter">0 de 90 sorteados</p></div>
@@ -2749,6 +2766,7 @@ function render(){
  $('ball').textContent=last??'–';
  $('stage').classList.toggle('revealed',last!==undefined);
  $('stage').classList.remove('mixing');
+ renderWinner();
  $('call').textContent=last===undefined?'Tudo pronto para começar.':end?'Número '+last+'. Todos os números saíram!':'Saiu o número '+last+'.';
  $('counter').textContent=drawn.length+' de '+limit+' sorteados';
  $('progress').value=drawn.length;
@@ -3089,6 +3107,24 @@ $('show-card-qr').addEventListener('click',async()=>{
  }catch{note.textContent='Não consegui preparar o QR agora. Confira a conexão e abra Cartelas · QR de novo.';}
 });
 
+
+function renderWinner(){
+ const entries=Array.isArray(state.confirmed)?state.confirmed:[];
+ const drawn=new Set(state.drawn);
+ const winner=entries.slice().reverse().find(entry=>{
+  if(!entry||typeof entry.signature!=='string')return false;
+  const nums=entry.signature.split(',').map(Number);
+  return nums.length===15&&new Set(nums).size===15&&nums.every(n=>drawn.has(n));
+ });
+ const panel=$('winner-board');
+ panel.hidden=!winner;
+ document.querySelector('main').classList.toggle('has-winner',Boolean(winner));
+ if(!winner){$('winner-name').textContent='';$('winner-numbers').replaceChildren();return;}
+ const name=typeof winner.name==='string'?winner.name.trim():'';
+ $('winner-name').textContent=name||'Cartela vencedora';
+ $('winner-numbers').replaceChildren(...winner.signature.split(',').map(n=>make('li',n)));
+}
+
 function verification(){
  const raw=$('verify-input').value.trim(),tokens=raw?raw.split(/[\s,;]+/).filter(Boolean):[];
  const illegal=tokens.some(n=>!/^\d{1,2}$/.test(n)||Number(n)<1||Number(n)>90);
@@ -3120,7 +3156,9 @@ $('verify-confirm').addEventListener('click',()=>{
  const v=verification();
  if(!v.valid||v.missing.length||v.already)return;
  state.confirmed=[...v.confirmed,{signature:v.signature,name:$('verify-player-name').value.trim().slice(0,40)}];
- save();renderVerification();
+ save();renderVerification();renderWinner();
+ const dlg=$('verify-card');if(typeof dlg.close==='function')dlg.close();else dlg.removeAttribute('open');
+ $('winner-board').focus({preventScroll:true});
 });
 
 if(playCard)initCard();else{paintCage(0,0);render();}
