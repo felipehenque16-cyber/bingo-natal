@@ -296,6 +296,16 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  #host-winner-dialog .winner-numbers li{min-height:26px;font-size:18px}
  #host-winner-dialog form{margin-top:7px}
 }
+
+#claim-box{flex:none;padding:7px 9px;border-top:1px solid #d9a565;background:#4a1729;color:#fff0c6}
+#claim-box strong{font-size:clamp(13px,2vw,20px)}
+#claim-list{display:flex;gap:5px;flex-wrap:wrap;max-height:17vh;overflow:auto;margin-top:4px}
+#claim-list button{min-height:31px;padding:4px 7px}
+#claim-open{margin:5px 0 0}
+#claim-form-area{position:relative;z-index:1;display:grid;gap:6px;text-align:center}
+#claim-bingo-name{font:inherit;width:100%;padding:8px;border-radius:8px;border:1px solid #e4b978;background:#fff7e9;color:#341323}
+#claim-status{min-height:16px;font-size:13px;color:#ffe2a4}
+#bingo-celebration .bingo-finale-card p{margin:8px auto 12px}
 </style>
 </head>
 <body>
@@ -322,6 +332,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
     <p id="countdown-meta" class="sr-only" role="status"></p></div>
    <div class="actions"><button id="draw" class="primary" type="button">Começar sorteio</button><button type="button" id="manual">Sortear manualmente</button></div>
   </div>
+  <aside id="claim-box" aria-label="Pedidos de bingo" hidden><strong role="status" id="claim-title">Bingo para conferir</strong><div id="claim-list"></div></aside>
   <aside id="winner-board" class="winner-board" aria-label="Ganhador confirmado" tabindex="-1" hidden>
    <div class="winner-heading"><span aria-hidden="true">🏆</span><div><p>Ganhador confirmado</p><h2 id="winner-name"></h2></div></div>
    <ol class="winner-numbers" id="winner-numbers" aria-label="Números sorteados da cartela ganhadora"></ol>
@@ -391,7 +402,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  </fieldset>
  <div class="card-shell">
   <div class="card-board" id="card-board" role="group" aria-label="Números da cartela"></div>
-  <p id="card-status" class="card-status" role="status"></p>
+  <p id="card-status" class="card-status" role="status"></p><button id="claim-open" class="primary" type="button" hidden>Avisar anfitrião</button>
  </div>
  <div class="card-actions">
   <span>Quando começar outra rodada, você pode atualizar a cartela aqui.</span>
@@ -405,7 +416,12 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <div class="bingo-finale-card">
   <p class="kicker">15 de 15 números</p>
   <h2 id="bingo-celebration-title">Bingo!</h2>
-  <p>Cartela completa! Mostre os números pra quem está sorteando conferir.</p>
+  <p>Cartela completa! Avise quem está sorteando para confirmar no telão.</p>
+  <div id="claim-form-area" hidden>
+   <label id="claim-name-wrap">Seu nome <input id="claim-bingo-name" maxlength="40" autocomplete="nickname" placeholder="Nome ou apelido"></label>
+   <button id="claim-send" type="button" class="primary">Avisar anfitrião</button>
+   <span id="claim-status" role="status"></span>
+  </div>
   <form method="dialog"><button class="primary" autofocus>Voltar à cartela</button></form>
  </div>
 </dialog>
@@ -2832,7 +2848,7 @@ function render(){
  $('ball').textContent=last??'–';
  $('stage').classList.toggle('revealed',last!==undefined);
  $('stage').classList.remove('mixing');
- renderWinner();
+ renderWinner();renderClaims();
  $('call').textContent=last===undefined?'Tudo pronto para começar.':end?'Número '+last+'. Todos os números saíram!':'Saiu o número '+last+'.';
  $('counter').textContent=drawn.length+' de '+limit+' sorteados';
  $('progress').value=drawn.length;
@@ -3110,7 +3126,8 @@ function initCard(){
  const saveCard=()=>{try{localStorage.setItem(cardKey,JSON.stringify(card));}catch{$('card-storage').textContent='Não foi possível salvar. Deixe a cartela aberta até o fim.';}};
  const updateStatus=()=>{
   const n=card.marked.length;
-  $('card-status').textContent=n===15?'Cartela completa! Confira os números com quem está sorteando.':n+' de 15 números marcados';
+  $('card-status').textContent=n===15?(card.claimSent?'Pedido de bingo enviado. Aguarde a confirmação no telão.':'Cartela completa! O anfitrião ainda precisa confirmar.'):n+' de 15 números marcados';
+  $('claim-open').hidden=!(playerRoom&&n===15&&!card.claimSent);
  };
  const renderCard=()=>{
   $('card-board').replaceChildren(...card.grid.flat().map(n=>{
@@ -3123,11 +3140,42 @@ function initCard(){
     const completed=card.marked.length===15&&!card.celebrated;
     if(completed)card.celebrated=true;
     saveCard();updateStatus();
-    if(completed){const dlg=$('bingo-celebration');if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');}
+    if(completed)openBingoClaim();
    });return button;
   }));
   updateStatus();
  };
+
+ let reporting=false;
+ function openBingoClaim(){
+  const dlg=$('bingo-celebration');
+  const name=playerName.value.trim(),entry=$('claim-bingo-name');
+  entry.value=name;
+  $('claim-name-wrap').hidden=name.length>=2;
+  $('claim-form-area').hidden=!playerRoom;
+  $('claim-send').disabled=Boolean(card?.claimSent);
+  $('claim-status').textContent=card?.claimSent?'Aviso enviado. Aguarde a confirmação no telão.':'';
+  if(typeof dlg.showModal==='function'){if(!dlg.open)dlg.showModal();}else dlg.setAttribute('open','');
+ }
+ $('claim-open').addEventListener('click',openBingoClaim);
+ $('claim-send').addEventListener('click',async()=>{
+  if(reporting||!playerRoom||!card||card.marked.length!==15||card.claimSent)return;
+  const name=$('claim-bingo-name').value.trim(), note=$('claim-status'),btn=$('claim-send'),selection=card;
+  if(name.length<2){note.textContent='Digite seu nome ou apelido.';$('claim-name-wrap').hidden=false;$('claim-bingo-name').focus();return;}
+  reporting=true;btn.disabled=true;note.textContent='Enviando…';
+  try{
+   const res=await fetch(syncApi+playerRoom+'/cards/claim',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(6500),headers:{'Content-Type':'application/json',Authorization:'Bearer '+deviceKey()},body:JSON.stringify({name,round:currentRound,numbers:selection.grid.flat().filter(Number.isInteger)})});
+   if(!res.ok)throw Error('claim');
+   if(selection===card){
+    card.claimSent=true;card.registeredName=name;playerName.value=name;
+    try{localStorage.setItem(nameKey,name);}catch{}
+    saveCard();updateStatus();shareLabel();
+    note.textContent='Aviso enviado. Aguarde a confirmação no telão.';
+   }
+  }catch{note.textContent='Não consegui avisar. Tente de novo ou mostre a cartela ao anfitrião.';}
+  finally{reporting=false;btn.disabled=Boolean(card?.claimSent);}
+ });
+
  $('bingo-celebration').querySelector('form').addEventListener('submit',event=>{const dlg=$('bingo-celebration');if(typeof dlg.close!=='function'){event.preventDefault();dlg.removeAttribute('open');}});
 
  if(!playerRoom){
@@ -3203,7 +3251,7 @@ async function startNextRound(){
   const res=await syncRequest(room.id,'POST',room.key,{revision:room.revision,round:desired,unique:true});
   delete state.pendingRound;
   status.textContent='Nova rodada enviada. Os jogadores já podem atualizar a cartela.';
-  reset(res.round);
+  hostClaims=[];seenReady.clear();reset(res.round);
  }catch{
   status.textContent='Não consegui sincronizar. A rodada anterior foi mantida. Tente Nova rodada de novo.';
  }finally{
@@ -3219,6 +3267,7 @@ $('show-card-qr').addEventListener('click',async()=>{
  try{
   const room=await ensureRoom();renderRoundQr(room.id);
   note.textContent='Este QR vale também para as próximas rodadas.';
+  pollClaims();
  }catch{note.textContent='Não consegui preparar o QR agora. Confira a conexão e abra Cartelas · QR de novo.';}
 });
 
@@ -3316,7 +3365,7 @@ $('verify-confirm').addEventListener('click',()=>{
  const v=verification();
  if(!v.valid||v.missing.length||v.already)return;
  state.confirmed=[...v.confirmed,{signature:v.signature,name:(selectedRegisteredName||$('verify-player-name').value.trim()).slice(0,40)}];
- save();renderVerification();renderWinner();refreshControls();
+ save();renderVerification();renderWinner();renderClaims();refreshControls();
  const dlg=$('verify-card');if(typeof dlg.close==='function')dlg.close();else dlg.removeAttribute('open');
  const winner=$('host-winner-dialog');
  $('host-winner-name').textContent=$('winner-name').textContent;
@@ -3325,7 +3374,48 @@ $('verify-confirm').addEventListener('click',()=>{
  else $('winner-board').focus({preventScroll:true});
 });
 
-if(playCard)initCard();else{paintCage(0,0);render();}
+
+let hostClaims=[],claimListKey='',pollingClaims=false;
+const seenReady=new Set();
+function renderClaims(){
+ const box=$('claim-box');
+ const confirmed=new Set((Array.isArray(state.confirmed)?state.confirmed:[]).map(x=>x.signature));
+ const drawn=new Set(state.drawn);
+ const pending=hostClaims.map(person=>({...person,count:person.numbers.filter(n=>drawn.has(n)).length,signature:person.numbers.join(',')})).filter(person=>!confirmed.has(person.signature));
+ box.hidden=pending.length===0;
+ const key=JSON.stringify(pending);
+ if(key===claimListKey)return;
+ claimListKey=key;
+ const title=pending.length===1?'1 pedido de bingo':pending.length+' pedidos de bingo';
+ if($('claim-title').textContent!==title)$('claim-title').textContent=title;
+ $('claim-list').replaceChildren(...pending.map(person=>{
+  if(person.count===15&&!seenReady.has(person.signature)){seenReady.add(person.signature);pauseAutomatic();}
+  const label=person.name+' · '+person.count+'/15 sorteados';
+  const b=make('button',label,person.count===15?'primary':'');
+  b.type='button';
+  b.addEventListener('click',()=>{
+   $('show-verify').click();
+   pickRegisteredCard(person);
+  });
+  return b;
+ }));
+}
+async function pollClaims(){
+ if(document.hidden||pollingClaims||advancing)return;
+ const room=liveConfig(),round=state.round;
+ if(!room||!validRound(round))return;
+ pollingClaims=true;
+ try{
+  const res=await fetch(syncApi+room.id+'/cards/claims',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'Content-Type':'application/json',Authorization:'Bearer '+room.key},body:'{}'});
+  if(!res.ok)return;
+  const data=await res.json();
+  if(data.round!==round||state.round!==round||!Array.isArray(data.claims))return;
+  hostClaims=data.claims.filter(x=>x&&typeof x.name==='string'&&Array.isArray(x.numbers)&&x.numbers.length===15&&new Set(x.numbers).size===15&&x.numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=90));
+  renderClaims();
+ }catch{}finally{pollingClaims=false;}
+}
+
+if(playCard)initCard();else{paintCage(0,0);render();setInterval(pollClaims,4200);window.addEventListener('online',pollClaims);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollClaims();});pollClaims();}
 </script>
 </body>
 </html>
