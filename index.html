@@ -244,6 +244,24 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  .is-presentation main.has-winner .board,:fullscreen main.has-winner .board{grid-template-rows:minmax(215px,1fr) minmax(216px,1fr)}
 }
 @media(orientation:landscape) and (max-height:450px){.winner-board{padding:4px 7px;gap:4px}.winner-heading h2{font-size:14px}.winner-numbers li{min-height:15px;font-size:11px}}
+
+#verify-lookup-state,#card-register-state{font-size:12px;color:#ffe4ab;line-height:1.35;margin:5px 0}
+#verify-lookup-state:empty,#card-register-state:empty{display:none}
+#verify-matches{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 8px}
+#verify-matches:empty{display:none}
+#verify-matches button{font-size:12px;min-height:35px;padding:4px 8px}
+#card-registration{margin:7px 0 0;display:flex;align-items:center;flex-wrap:wrap;gap:3px 10px}
+#card-registration small{flex:1;min-width:140px;color:#f5dde0}
+#card-register-state{width:100%}
+.history-strip{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:1px 0 9px;padding:4px 5px;background:#38111e;border:1px solid #884452;border-radius:8px}
+.history-strip strong{flex:none;color:#ffe099;font-weight:800;font-size:12px}
+.history-scroll{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:2px 0;flex:1}
+.history-strip .history-number{flex:none;min-width:23px;text-align:center;background:#743249;color:#ffebad;border-radius:4px;font-size:12px;padding:2px 4px;font-weight:750;font-variant-numeric:tabular-nums}
+.history-strip .history-number:last-child{background:#efc773;color:#421629}
+.history-empty{font-size:11px;color:#f4dce0}
+.is-presentation .history-strip,:fullscreen .history-strip{margin-bottom:4px;padding:1px 4px}
+.is-presentation .history-strip strong,:fullscreen .history-strip strong{font-size:10px}
+.is-presentation .history-strip .history-number,:fullscreen .history-strip .history-number{font-size:10px;padding:1px 4px;min-width:19px}
 </style>
 </head>
 <body>
@@ -278,7 +296,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <section class="panel ledger" aria-labelledby="board-label">
   <div class="panel-head"><h2 id="board-label">Números da rodada</h2><p id="counter" class="counter">0 de 90 sorteados</p></div>
   <progress id="progress" value="0" max="90" aria-label="Progresso do sorteio"></progress>
-  <div class="recent" aria-label="Números mais recentes" id="recent"></div>
+  <div class="history-strip"><strong>Histórico</strong><div class="history-scroll" tabindex="0" aria-label="Números em ordem de sorteio" id="history-strip-numbers"></div></div>
   <ol class="grid" aria-label="Números da rodada" id="grid"></ol>
   <div class="settings"><button id="show-verify" type="button">Conferir cartela</button><button id="new" type="button">Nova rodada</button></div>
   <details class="history"><summary>Histórico completo</summary><ol id="history" aria-label="Números em ordem de sorteio"></ol></details>
@@ -293,6 +311,8 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <h2 id="verify-title">Conferir cartela</h2>
  <p>Digite os 15 números da cartela que a pessoa mostrou. A tabela indica quais já saíram.</p>
  <label class="verify-field">Nome do jogador (opcional)<input id="verify-player-name" maxlength="40" placeholder="Como está na cartela"></label>
+ <div id="verify-lookup-state" role="status"></div>
+ <div id="verify-matches" aria-label="Cartelas encontradas"></div>
  <label class="verify-field">Números da cartela<textarea id="verify-input" rows="2" maxlength="100" placeholder="Ex.: 1 14 23 35…" autofocus></textarea></label>
  <div class="verify-summary" id="verify-summary" role="status"></div>
  <ul class="verify-grid" id="verify-grid" aria-label="Conferência dos números"></ul>
@@ -314,6 +334,10 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <h1 id="card-title">Minha cartela</h1>
  <p class="intro">Toque no número quando ele sair no telão. Toque de novo pra desmarcar.</p>
  <label class="card-name-field">Seu nome <input id="bingo-player-name" type="text" autocomplete="nickname" maxlength="40" placeholder="Como quer aparecer na cartela"></label>
+ <div id="card-registration" hidden><button type="button" id="send-card-registration" disabled>Enviar cartela ao anfitrião</button>
+  <small>Opcional: compartilha seu nome e os 15 números para conferência. Suas marcações não são enviadas.</small>
+  <p id="card-register-state" role="status"></p>
+ </div>
  <fieldset class="marker-picker" id="marker-picker">
   <legend>Cor da marcação</legend>
   <div class="marker-options">
@@ -2779,8 +2803,11 @@ function render(){
   const n=i+1, hit=called.has(n), item=make('li',n,'tile'+(hit?' drawn':'')+(last===n?' latest':''));
   item.setAttribute('aria-label',n+(last===n?', último sorteado':hit?', sorteado':', não sorteado'));return item;
  }));
- const recent=drawn.slice(-5).reverse();
- $('recent').replaceChildren(make('span',recent.length?'Recentes:':'Nenhum número sorteado.','recent-label'),...recent.map(n=>make('span',n)));
+ $('history-strip-numbers').replaceChildren(...(drawn.length?drawn.map(n=>make('span',n,'history-number')):[make('span','Nenhum número sorteado.','history-empty')]));
+ if($('history-strip-numbers').dataset?.count!==String(drawn.length)){
+  $('history-strip-numbers').dataset.count=String(drawn.length);
+  $('history-strip-numbers').scrollLeft=$('history-strip-numbers').scrollWidth;
+ }
  $('history').replaceChildren(...drawn.map(n=>make('li',n)));
 }
 function draw(){
@@ -2986,6 +3013,34 @@ function initCard(){
  document.querySelector('main').hidden=true;
  $('card-page').hidden=false;
  document.title='Minha cartela · Bingo de Natal';
+ const share=$('card-registration'),shareButton=$('send-card-registration'),shareStatus=$('card-register-state');
+ let sharing=false,localDeviceKey='';
+ share.hidden=!playerRoom;
+ const deviceKey=()=>{
+  const keyName='bingo-natal-registration-device:'+playerRoom;
+  try{const saved=localStorage.getItem(keyName);if(validOwner(saved))return saved;}catch{}
+  if(!localDeviceKey)localDeviceKey=randomId(32);
+  try{localStorage.setItem(keyName,localDeviceKey);}catch{}
+  return localDeviceKey;
+ };
+ const shareLabel=()=>{
+  const already=card?.registeredName===playerName.value.trim();
+  shareButton.textContent=already?'Cartela enviada':'Enviar cartela ao anfitrião';
+  shareButton.disabled=sharing||!card||playerName.value.trim().length<2||already;
+ };
+ shareButton.addEventListener('click',async()=>{
+  if(sharing||!playerRoom||!card)return;
+  const name=playerName.value.trim(), round=currentRound, selected=card;
+  if(name.length<2)return;
+  sharing=true;shareLabel();shareStatus.textContent='Enviando…';
+  try{
+   const res=await fetch(syncApi+playerRoom+'/cards',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'Content-Type':'application/json',Authorization:'Bearer '+deviceKey()},body:JSON.stringify({name,round,numbers:selected.grid.flat().filter(Number.isInteger)})});
+   if(!res.ok)throw Error('registration');
+   if(card===selected){card.registeredName=name;saveCard();shareStatus.textContent='Enviada. O anfitrião já pode buscar seu nome.';}
+  }catch{if(card===selected)shareStatus.textContent='Não consegui enviar. Confira a conexão e se a rodada ainda está ativa.';}
+  finally{sharing=false;shareLabel();}
+ });
+ playerName.addEventListener('input',()=>{shareStatus.textContent='';shareLabel();});
  let card=null,cardKey='',currentRound='',pending=null,lastRevision=0,checking=false;
  const activeKey='bingo-natal-current-room:'+playerRoom;
  const displayRound=round=>{
@@ -2995,7 +3050,7 @@ function initCard(){
   try{const saved=JSON.parse(localStorage.getItem(cardKey));if(validCard(saved))card=saved;}catch{}
   if(!card)card=generateCard();
   if(playerRoom){try{localStorage.setItem(activeKey,round);}catch{}}
-  saveCard();renderCard();
+  saveCard();renderCard();shareStatus.textContent='';shareLabel();
  };
  const saveCard=()=>{try{localStorage.setItem(cardKey,JSON.stringify(card));}catch{$('card-storage').textContent='Não foi possível salvar. Deixe a cartela aberta até o fim.';}};
  const updateStatus=()=>{
@@ -3146,7 +3201,49 @@ function renderVerification(){
  $('verify-confirm').disabled=!v.valid||v.missing.length>0||v.already;
  $('verify-confirmed').textContent=v.confirmed.length?'Confirmados: '+v.confirmed.map(x=>x.name||'Sem nome').join(', ')+'.':'';
 }
+
+let lookupTimer=null,lookupToken=0,autoFilled=false;
+const lookupState=$('verify-lookup-state'),lookupMatches=$('verify-matches');
+const normalizeLookup=value=>value.normalize('NFKD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+function pickRegisteredCard(person){
+ const numbers=person.numbers;
+ if(!Array.isArray(numbers)||numbers.length!==15||new Set(numbers).size!==15||!numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=90))return;
+ $('verify-player-name').value=person.name;
+ $('verify-input').value=numbers.join(' ');
+ autoFilled=true;lookupMatches.replaceChildren();
+ lookupState.textContent='Cartela carregada. Confira os números destacados.';
+ renderVerification();
+}
+$('verify-player-name').addEventListener('input',()=>{
+ const own=liveConfig(),field=$('verify-player-name'),name=field.value.trim();
+ const request=++lookupToken;
+ clearTimeout(lookupTimer);lookupMatches.replaceChildren();lookupState.textContent='';
+ if(autoFilled){$('verify-input').value='';autoFilled=false;renderVerification();}
+ if(!own||name.length<2)return;
+ lookupTimer=setTimeout(async()=>{
+  lookupState.textContent='Procurando cartela…';
+  try{
+   const result=await fetch(syncApi+own.id+'/cards/search',{method:'POST',cache:'no-store',signal:AbortSignal.timeout(5500),headers:{'Content-Type':'application/json',Authorization:'Bearer '+own.key},body:JSON.stringify({name})});
+   if(!result.ok)throw Error('lookup');
+   const data=await result.json();
+   if(request!==lookupToken||!$('verify-card').open)return;
+   const matches=data.matches.filter(person=>typeof person.name==='string');
+   const exact=matches.filter(person=>normalizeLookup(person.name)===normalizeLookup(name));
+   if(exact.length===1){pickRegisteredCard(exact[0]);return;}
+   lookupState.textContent=matches.length?'Escolha a cartela. Se houver nomes iguais, compare os primeiros números.':'Nenhuma cartela cadastrada com esse nome. Você ainda pode digitar os números.';
+   lookupMatches.replaceChildren(...matches.map((person,i)=>{
+    const same=matches.filter(p=>normalizeLookup(p.name)===normalizeLookup(person.name)).length>1;
+    const label=same?person.name+' ('+person.numbers.slice(0,3).join(', ')+'…)':person.name;
+    const button=make('button',label);button.type='button';
+    button.addEventListener('click',()=>pickRegisteredCard(person));return button;
+   }));
+  }catch{if(request===lookupToken&&$('verify-card').open)lookupState.textContent='Não consegui buscar online. A conferência manual continua disponível.';}
+ },280);
+});
+$('verify-input').addEventListener('input',()=>{autoFilled=false;});
+
 $('show-verify').addEventListener('click',()=>{
+ lookupToken++;clearTimeout(lookupTimer);autoFilled=false;lookupMatches.replaceChildren();lookupState.textContent='';
  pauseAutomatic();
  $('verify-input').value='';$('verify-player-name').value='';
  renderVerification();
