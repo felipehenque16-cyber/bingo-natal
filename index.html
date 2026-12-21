@@ -394,9 +394,9 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <div class="card-actions">
   <span>Quando começar outra rodada, você pode atualizar a cartela aqui.</span>
  </div>
- <div class="round-update" id="round-update" hidden><p role="status">Começou uma nova rodada. Quer atualizar sua cartela?</p><button class="primary" type="button" id="accept-round">Atualizar cartela</button></div>
+ <div class="round-update" id="round-update" hidden><p role="status">Começou uma nova rodada. Quer atualizar sua cartela?</p></div>
  <p id="player-sync-note" role="status"></p>
- <button id="check-round-now" type="button" hidden>Verificar nova rodada</button>
+ <button class="primary" id="accept-round" type="button" hidden>Atualizar cartela</button>
  <p class="card-note" id="card-storage">A cartela e as marcações ficam neste navegador.</p>
 </section>
 <dialog id="bingo-celebration" aria-labelledby="bingo-celebration-title">
@@ -2844,7 +2844,7 @@ function render(){
  $('draw').disabled=end;
  refreshControls();
 
- $('new').disabled=!drawn.length;
+ $('new').disabled=!drawn.length&&!liveConfig();
  $('grid').replaceChildren(...Array.from({length:limit},(_,i)=>{
   const n=i+1, hit=called.has(n), item=make('li',n,'tile'+(hit?' drawn':'')+(last===n?' latest':''));
   item.setAttribute('aria-label',n+(last===n?', último sorteado':hit?', sorteado':', não sorteado'));return item;
@@ -3000,7 +3000,13 @@ const cardParams=new URLSearchParams(location.search);
 const playCard=cardParams.get('cartela')==='1';
 const playerRound=validRound(cardParams.get('rodada'))?cardParams.get('rodada'):'';
 const cardKeyBase='bingo-natal-cartela-90-v1';
-const playerRoom=validRoom(cardParams.get('sala'))?cardParams.get('sala'):'';
+let playerRoom=validRoom(cardParams.get('sala'))?cardParams.get('sala'):'';
+if(playCard){
+ try{
+  if(playerRoom)localStorage.setItem('bingo-natal-last-room-v1',playerRoom);
+  else if(!playerRound){const last=localStorage.getItem('bingo-natal-last-room-v1');if(validRoom(last))playerRoom=last;}
+ }catch{}
+}
 function shuffleItems(arr){
  for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
  return arr;
@@ -3155,37 +3161,46 @@ function initCard(){
  }
 
  const updateBlocks=[$('round-update'),$('round-update-dialog')],updateActions=[$('accept-round'),$('accept-round-dialog')];
+ let roundCheckTask=null;
  const showPending=()=>{for(const block of updateBlocks)block.hidden=!pending;};
  const reportUpdate=message=>{
   $('player-sync-note').textContent=message;
   $('round-update-dialog-note').textContent=message;
  };
- $('check-round-now').hidden=false;
+ $('accept-round').hidden=false;
  try{const active=localStorage.getItem(activeKey);if(validRound(active))displayRound(active,false,true).catch(()=>{});}catch{}
- async function checkRound(manual=false){
-  if((document.hidden&&!manual)||checking||updatingRound)return;
+ function checkRound(manual=false){
+  if((document.hidden&&!manual)||updatingRound)return Promise.resolve(false);
+  if(roundCheckTask)return roundCheckTask;
   checking=true;
-  const checkButton=$('check-round-now');
-  if(manual)checkButton.disabled=true;
+  roundCheckTask=(async()=>{
   if(!card||manual)reportUpdate('Verificando a rodada…');
   try{
    const checkingRound=currentRound;
    const result=await syncRequest(playerRoom);
-   if(updatingRound||currentRound!==checkingRound)return;
-   if(!card){await displayRound(result.round,Boolean(result.uniqueCards));reportUpdate('');return;}
+   if(updatingRound||currentRound!==checkingRound)return false;
+   if(!card){await displayRound(result.round,Boolean(result.uniqueCards));reportUpdate('');return true;}
    pending=currentRound===result.round?null:{round:result.round,unique:Boolean(result.uniqueCards)};
    showPending();
    if(pending)reportUpdate('');
    else if(manual)reportUpdate('Você já está na rodada atual.');
    else if($('player-sync-note').textContent.startsWith('Sem conexão'))reportUpdate('');
+   return true;
   }catch(error){reportUpdate(error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':card?'Sem conexão com a rodada. Sua cartela continua salva.':'Não consegui carregar a cartela. Já vou tentar novamente.');}
-  finally{checking=false;checkButton.disabled=false;}
+  finally{checking=false;roundCheckTask=null;}
+  })();
+  return roundCheckTask;
  }
  async function acceptRound(){
-  if(!pending||updatingRound)return;
+  if(updatingRound||updateActions[0].disabled)return;
+  for(const button of updateActions)button.disabled=true;
+  if(!pending){
+   reportUpdate('Verificando a rodada…');
+   const reached=await checkRound(true);
+   if(!pending){if(reached)reportUpdate('Você já está na rodada atual. Sua cartela não mudou.');for(const button of updateActions)button.disabled=false;return;}
+  }
   const request=pending;
   updatingRound=true;
-  for(const button of updateActions)button.disabled=true;
   reportUpdate('Carregando a nova cartela…');
   try{
    await displayRound(request.round,request.unique);
@@ -3197,7 +3212,6 @@ function initCard(){
   finally{updatingRound=false;for(const button of updateActions)button.disabled=false;}
  }
  for(const button of updateActions)button.addEventListener('click',acceptRound);
- $('check-round-now').addEventListener('click',()=>checkRound(true));
  setInterval(()=>checkRound(),3300+Math.floor(Math.random()*700));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRound();});
  window.addEventListener('online',()=>checkRound());
@@ -3244,7 +3258,7 @@ async function startNextRound(){
  }catch{
   status.textContent='Não consegui sincronizar. A rodada anterior foi mantida. Tente Nova rodada de novo.';
  }finally{
-  advancing=false;roomButton.disabled=false;$('new').disabled=!state.drawn.length;$('draw').disabled=finished();refreshControls();
+  advancing=false;roomButton.disabled=false;$('new').disabled=!state.drawn.length&&!liveConfig();$('draw').disabled=finished();refreshControls();
  }
 }
 $('show-card-qr').addEventListener('click',async()=>{
@@ -3254,7 +3268,7 @@ $('show-card-qr').addEventListener('click',async()=>{
  note.textContent='Preparando o QR…';
  if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
  try{
-  const room=await ensureRoom();renderRoundQr(room.id);
+  const room=await ensureRoom();renderRoundQr(room.id);$('new').disabled=false;
   note.textContent='Este QR vale também para as próximas rodadas.';
   pollClaims();
  }catch{note.textContent='Não consegui preparar o QR agora. Confira a conexão e abra Cartelas · QR de novo.';}
