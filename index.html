@@ -211,6 +211,12 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
 .marker-swatch::before{content:"";width:16px;height:16px;flex:none;border-radius:50%;border:1px solid #f8e9e666;background:var(--swatch)}
 .marker-option input:checked+.marker-swatch{border-color:#f7d99d;background:#4a1727;font-weight:800}
 .marker-option input:focus-visible+.marker-swatch{outline:2px solid #ffe3a2;outline-offset:2px}
+
+.round-update{margin:15px 0 0;padding:10px 12px;border:1px solid #e1ac62;border-radius:10px;background:#642333}
+.round-update p{margin:0 0 7px;color:#fff2da}.round-update button{min-height:40px}
+#host-sync-note,#player-sync-note{font-size:13px;color:#ffdc89;margin:6px 0}
+#host-sync-note:empty,#player-sync-note:empty{display:none}
+#card-qr svg[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -249,18 +255,18 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
 </div>
 <footer><span id="storage" aria-live="polite"></span><span><kbd>Espaço</kbd> inicia ou pausa o sorteio.</span></footer>
 </main>
-<dialog id="confirmation" aria-labelledby="reset-label"><h2 id="reset-label">Começar nova rodada?</h2><p>Isso limpa o histórico e gera um novo QR para as cartelas da próxima rodada.</p><form method="dialog"><button value="cancel" autofocus>Cancelar</button><button value="reset">Limpar rodada</button></form></dialog>
+<dialog id="confirmation" aria-labelledby="reset-label"><h2 id="reset-label">Começar nova rodada?</h2><p>Isso limpa o histórico. Quem abriu a cartela pelo QR poderá atualizar para a nova rodada.</p><form method="dialog"><button value="cancel" autofocus>Cancelar</button><button value="reset">Limpar rodada</button></form></dialog>
 
 <dialog id="card-qr" aria-labelledby="card-qr-label">
  <h2 id="card-qr-label">Pegue sua cartela</h2>
  <p>Aponte a câmera do celular para o QR. Cada pessoa pode abrir e marcar a própria cartela.</p>
  <svg id="round-qr-svg" class="qr-image" role="img" aria-label="QR da cartela desta rodada" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"></svg>
- <p class="round-badge" id="host-round-badge" hidden></p><a id="round-card-link" href="https://bingo-natal-alpha.vercel.app/?cartela=1" target="_blank" rel="noopener">Abrir cartela por link</a>
+ <p id="host-sync-note" role="status"></p><a id="round-card-link" href="https://bingo-natal-alpha.vercel.app/?cartela=1" target="_blank" rel="noopener">Abrir cartela por link</a>
  <form method="dialog"><button autofocus>Fechar</button></form>
 </dialog>
 <section id="card-page" class="card-page" aria-labelledby="card-title" hidden>
  <p class="kicker">Bingo de Natal · 1 a 90</p>
- <h1 id="card-title">Minha cartela</h1><p class="round-badge" id="card-round-badge" hidden></p>
+ <h1 id="card-title">Minha cartela</h1>
  <p class="intro">Toque no número quando ele sair no telão. Toque de novo pra desmarcar.</p>
  <fieldset class="marker-picker" id="marker-picker">
   <legend>Cor da marcação</legend>
@@ -277,8 +283,10 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
   <p id="card-status" class="card-status" role="status"></p>
  </div>
  <div class="card-actions">
-  <span>Pra jogar outra rodada, escaneie o novo QR no telão.</span>
+  <span>Quando começar outra rodada, você pode atualizar a cartela aqui.</span>
  </div>
+ <div class="round-update" id="round-update" hidden><p role="status">Começou uma nova rodada. Quer atualizar sua cartela?</p><button class="primary" type="button" id="accept-round">Atualizar cartela</button></div>
+ <p id="player-sync-note" role="status"></p>
  <p class="card-note" id="card-storage">A cartela e as marcações ficam neste navegador.</p>
 </section>
 <dialog id="bingo-celebration" aria-labelledby="bingo-celebration-title">
@@ -2622,7 +2630,29 @@ const $=id=>document.getElementById(id);
 const key='bingo-natal-90-v1';
 let state={limit:90,drawn:[]};
 const validRound=id=>typeof id==='string'&&/^[a-z0-9]{16,32}$/.test(id);
-const nextRoundId=()=>Array.from(crypto.getRandomValues(new Uint8Array(10)),byte=>byte.toString(16).padStart(2,'0')).join('');
+const randomId=bytes=>Array.from(crypto.getRandomValues(new Uint8Array(bytes)),byte=>byte.toString(16).padStart(2,'0')).join('');
+const nextRoundId=()=>randomId(10);
+const validRoom=id=>typeof id==='string'&&/^[0-9a-f]{32}$/.test(id);
+const validOwner=key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key);
+const syncApi="https://bingo-natal-rodadas.workspace-de-9682.chatgpt.site"+'/v1/rounds/';
+async function syncRequest(id,method='GET',owner,payload){
+ const options={method,cache:'no-store',signal:AbortSignal.timeout(5500)};
+ if(owner){options.headers={'Content-Type':'application/json',Authorization:'Bearer '+owner};options.body=JSON.stringify(payload);}
+ const response=await fetch(syncApi+id,options);
+ if(!response.ok)throw Error('Rodada indisponível');
+ const result=await response.json();
+ if(!validRound(result.round)||!Number.isSafeInteger(result.revision)||result.revision<1)throw Error('Rodada inválida');
+ return result;
+}
+const liveConfig=()=>validRoom(state.live?.id)&&validOwner(state.live?.key)?state.live:null;
+let openingRoom=null,pendingRoom=null;
+function ensureRoom(){
+ if(openingRoom)return openingRoom;
+ const config=liveConfig()||pendingRoom||(pendingRoom={id:randomId(16),key:randomId(32)});
+ const round=validRound(state.round)?state.round:nextRoundId();
+ openingRoom=syncRequest(config.id,'PUT',config.key,{round}).then(result=>{state.live=config;if(!validRound(state.round))state.round=result.round;save();return {...config,...result};}).finally(()=>{openingRoom=null;});
+ return openingRoom;
+}
 let mixTimer=null;
 const nextIn=8000;
 let automatic=false, clockId=null, deadline=0, remaining=nextIn;
@@ -2657,7 +2687,7 @@ function pauseAutomatic(){
  refreshControls();
 }
 function toggleAutomatic(){
- if(finished())return;
+ if(advancing||finished())return;
  if(automatic){pauseAutomatic();return;}
  automatic=true;
 
@@ -2706,7 +2736,7 @@ function render(){
  $('history').replaceChildren(...drawn.map(n=>make('li',n)));
 }
 function draw(){
- if(mixTimer!==null||finished())return;
+ if(advancing||mixTimer!==null||finished())return;
  stopCountdown();
 
  const used=new Set(state.drawn);
@@ -2726,10 +2756,10 @@ function draw(){
  mixTimer=setTimeout(reveal,1260);
  refreshControls();
 }
-function reset(){
+function reset(round=nextRoundId()){
  automatic=false;stopCountdown();cancelAnimationFrame(frame);
  if(mixTimer!==null){clearTimeout(mixTimer);mixTimer=null;}
- $('countdown-meta').textContent='';state.drawn=[];state.round=nextRoundId();save();paintCage(0,0);render();$('draw').focus();
+ $('countdown-meta').textContent='';state.drawn=[];state.round=round;save();paintCage(0,0);render();$('draw').focus();
 }
 $('draw').addEventListener('click',toggleAutomatic);
 $('manual').addEventListener('click',()=>{if(!automatic)draw();});
@@ -2737,9 +2767,9 @@ $('new').addEventListener('click',()=>{
  pauseAutomatic();
  const dialog=$('confirmation');
  if(typeof dialog.showModal==='function'){dialog.returnValue='cancel';dialog.showModal();}
- else if(window.confirm('Limpar os números desta rodada?'))reset();
+ else if(window.confirm('Limpar os números desta rodada?'))startNextRound();
 });
-$('confirmation').addEventListener('close',()=>{if($('confirmation').returnValue==='reset')reset();});
+$('confirmation').addEventListener('close',()=>{if($('confirmation').returnValue==='reset')startNextRound();});
 let fallbackPresentation=false;
 function syncPresentation(){
  const on=Boolean(document.fullscreenElement)||fallbackPresentation;
@@ -2848,8 +2878,8 @@ function spinCage(){
 const cardParams=new URLSearchParams(location.search);
 const playCard=cardParams.get('cartela')==='1';
 const playerRound=validRound(cardParams.get('rodada'))?cardParams.get('rodada'):'';
-const cardKey='bingo-natal-cartela-90-v1'+(playerRound?':'+playerRound:'');
-const roundLabel=id=>id?'Rodada '+id.slice(-6).toUpperCase():'Primeira rodada';
+const cardKeyBase='bingo-natal-cartela-90-v1';
+const playerRoom=validRoom(cardParams.get('sala'))?cardParams.get('sala'):'';
 function shuffleItems(arr){
  for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
  return arr;
@@ -2905,10 +2935,17 @@ function initCard(){
  document.querySelector('main').hidden=true;
  $('card-page').hidden=false;
  document.title='Minha cartela · Bingo de Natal';
- $('card-round-badge').textContent=roundLabel(playerRound);
- let card;
- try{const saved=JSON.parse(localStorage.getItem(cardKey));if(validCard(saved))card=saved;}catch{}
- if(!card)card=generateCard();
+ let card=null,cardKey='',currentRound='',pending=null,lastRevision=0,checking=false;
+ const activeKey='bingo-natal-current-room:'+playerRoom;
+ const displayRound=round=>{
+  currentRound=round;
+  cardKey=cardKeyBase+(round?':'+round:'');
+  card=null;
+  try{const saved=JSON.parse(localStorage.getItem(cardKey));if(validCard(saved))card=saved;}catch{}
+  if(!card)card=generateCard();
+  if(playerRoom){try{localStorage.setItem(activeKey,round);}catch{}}
+  saveCard();renderCard();
+ };
  const saveCard=()=>{try{localStorage.setItem(cardKey,JSON.stringify(card));}catch{$('card-storage').textContent='Não foi possível salvar. Deixe a cartela aberta até o fim.';}};
  const updateStatus=()=>{
   const n=card.marked.length;
@@ -2931,14 +2968,48 @@ function initCard(){
   updateStatus();
  };
  $('bingo-celebration').querySelector('form').addEventListener('submit',event=>{const dlg=$('bingo-celebration');if(typeof dlg.close!=='function'){event.preventDefault();dlg.removeAttribute('open');}});
- saveCard();renderCard();
+
+ if(!playerRoom){
+  displayRound(playerRound);
+  $('player-sync-note').textContent='Para receber atualizações sem outro QR, abra a cartela uma vez pelo QR atualizado do telão.';
+  return;
+ }
+ try{const active=localStorage.getItem(activeKey);if(validRound(active))displayRound(active);}catch{}
+ async function checkRound(){
+  if(document.hidden||checking)return;
+  checking=true;
+  const note=$('player-sync-note');
+  if(!card)note.textContent='Conectando à rodada…';
+  try{
+   const result=await syncRequest(playerRoom);
+   if(result.revision<lastRevision)return;
+   lastRevision=result.revision;
+   note.textContent='';
+   if(!card){displayRound(result.round);return;}
+   pending=currentRound===result.round?null:result.round;
+   $('round-update').hidden=!pending;
+  }catch{note.textContent=card?'Sem conexão com a rodada. Sua cartela continua salva.':'Não consegui acessar a rodada. Confira a conexão; vou tentar novamente.';}
+  finally{checking=false;}
+ }
+ $('accept-round').addEventListener('click',()=>{
+  if(!pending)return;
+  const round=pending;
+  pending=null;$('round-update').hidden=true;
+  if($('bingo-celebration').open&&typeof $('bingo-celebration').close==='function')$('bingo-celebration').close();
+  displayRound(round);
+  $('card-board').querySelector('button')?.focus();
+ });
+ setInterval(checkRound,5000+Math.floor(Math.random()*1200));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRound();});
+ window.addEventListener('online',checkRound);
+ checkRound();
+
 }
-function renderRoundQr(){
- const id=validRound(state.round)?state.round:'';
+
+function renderRoundQr(id){
  const url=new URL('https://bingo-natal-alpha.vercel.app/?cartela=1');
- if(id)url.searchParams.set('rodada',id);
+ url.searchParams.set('sala',id);
  $('round-card-link').href=url.href;
- $('host-round-badge').textContent=roundLabel(id);
  const qr=window.bingoQrFactory(0,'M');
  qr.addData(url.href);qr.make();
  const dim=qr.getModuleCount(),svg=$('round-qr-svg');
@@ -2949,15 +3020,42 @@ function renderRoundQr(){
  for(let y=0;y<dim;y++)for(let x=0;x<dim;x++)if(qr.isDark(y,x))d+='M'+(x+4)+' '+(y+4)+'h1v1h-1z';
  path.setAttribute('d',d);path.setAttribute('fill','#000');
  svg.replaceChildren(bg,path);
+ $('round-qr-svg').hidden=false;
+ $('round-card-link').hidden=false;
 }
-$('show-card-qr').addEventListener('click',()=>{
- renderRoundQr();
+let advancing=false;
+async function startNextRound(){
+ if(advancing)return;
+ if(!liveConfig()){reset();return;}
+ advancing=true;
+ const roomButton=$('show-card-qr');
+ roomButton.disabled=true;$('new').disabled=true;$('draw').disabled=true;$('manual').disabled=true;
+ const status=$('storage');status.textContent='Atualizando a rodada nos celulares…';
+ try{
+  const room=await ensureRoom();
+  const desired=validRound(state.pendingRound)?state.pendingRound:nextRoundId();
+  state.pendingRound=desired;save();
+  const res=await syncRequest(room.id,'POST',room.key,{revision:room.revision,round:desired});
+  delete state.pendingRound;
+  status.textContent='Nova rodada enviada. Os jogadores já podem atualizar a cartela.';
+  reset(res.round);
+ }catch{
+  status.textContent='Não consegui sincronizar. A rodada anterior foi mantida. Tente Nova rodada de novo.';
+ }finally{
+  advancing=false;roomButton.disabled=false;$('new').disabled=!state.drawn.length;$('draw').disabled=finished();refreshControls();
+ }
+}
+$('show-card-qr').addEventListener('click',async()=>{
  pauseAutomatic();
- const dlg=$('card-qr');
- if(typeof dlg.showModal==='function')dlg.showModal();
- else dlg.setAttribute('open','');
+ const dlg=$('card-qr'),note=$('host-sync-note');
+ $('round-qr-svg').hidden=true;$('round-card-link').hidden=true;
+ note.textContent='Preparando o QR…';
+ if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
+ try{
+  const room=await ensureRoom();renderRoundQr(room.id);
+  note.textContent='Este QR vale também para as próximas rodadas.';
+ }catch{note.textContent='Não consegui preparar o QR agora. Confira a conexão e abra Cartelas · QR de novo.';}
 });
-
 if(playCard)initCard();else{paintCage(0,0);render();}
 </script>
 </body>
