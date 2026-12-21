@@ -217,6 +217,20 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
 #host-sync-note,#player-sync-note{font-size:13px;color:#ffdc89;margin:6px 0}
 #host-sync-note:empty,#player-sync-note:empty{display:none}
 #card-qr svg[hidden]{display:none!important}
+
+.card-name-field{display:grid;gap:5px;margin-top:14px;color:#fff2dc;font-size:13px;font-weight:750}
+.card-name-field input,.verify-field input,.verify-field textarea{font:inherit;color:#371320;background:#fff8eb;border:1px solid #dea782;border-radius:8px;padding:9px 10px;min-width:0;min-height:40px;width:100%}
+.card-name-field input:focus-visible,.verify-field input:focus-visible,.verify-field textarea:focus-visible{outline:2px solid #fff1b5;outline-offset:2px}
+#verify-card{width:min(93vw,500px);max-height:calc(100dvh - 22px);overflow:auto}
+.verify-field{display:grid;gap:4px;margin:9px 0;color:#fff3df;font-size:13px;font-weight:750}
+.verify-field textarea{resize:vertical}
+.verify-summary{color:#ffdd91;font-weight:750;margin:9px 0;line-height:1.4}
+.verify-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:7px 0}
+.verify-grid li{display:grid;place-items:center;text-align:center;font-size:12px;line-height:1.25;min-height:36px;padding:3px;border-radius:5px}
+.verify-grid .is-hit{background:#31553c;color:#edffe7}.verify-grid .is-pending{background:#ffc9c9;color:#641629}
+.verify-grid strong{font-size:16px}
+.verify-confirmed{font-size:13px;margin:10px 0;color:#ffe3a1;overflow-wrap:anywhere}
+#verify-card form{flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -249,7 +263,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
   <progress id="progress" value="0" max="90" aria-label="Progresso do sorteio"></progress>
   <div class="recent" aria-label="Números mais recentes" id="recent"></div>
   <ol class="grid" aria-label="Números da rodada" id="grid"></ol>
-  <div class="settings"><span>Os sorteados acendem no painel.</span><button id="new" type="button">Nova rodada</button></div>
+  <div class="settings"><button id="show-verify" type="button">Conferir cartela</button><button id="new" type="button">Nova rodada</button></div>
   <details class="history"><summary>Histórico completo</summary><ol id="history" aria-label="Números em ordem de sorteio"></ol></details>
  </section>
 </div>
@@ -257,6 +271,20 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
 </main>
 <dialog id="confirmation" aria-labelledby="reset-label"><h2 id="reset-label">Começar nova rodada?</h2><p>Isso limpa o histórico. Quem abriu a cartela pelo QR poderá atualizar para a nova rodada.</p><form method="dialog"><button value="cancel" autofocus>Cancelar</button><button value="reset">Limpar rodada</button></form></dialog>
 
+
+<dialog id="verify-card" aria-labelledby="verify-title">
+ <h2 id="verify-title">Conferir cartela</h2>
+ <p>Digite os 15 números da cartela que a pessoa mostrou. A tabela indica quais já saíram.</p>
+ <label class="verify-field">Nome do jogador (opcional)<input id="verify-player-name" maxlength="40" placeholder="Como está na cartela"></label>
+ <label class="verify-field">Números da cartela<textarea id="verify-input" rows="2" maxlength="100" placeholder="Ex.: 1 14 23 35…" autofocus></textarea></label>
+ <div class="verify-summary" id="verify-summary" role="status"></div>
+ <ul class="verify-grid" id="verify-grid" aria-label="Conferência dos números"></ul>
+ <p class="verify-confirmed" id="verify-confirmed"></p>
+ <form method="dialog">
+  <button type="submit">Fechar</button>
+  <button class="primary" type="button" id="verify-confirm" disabled>Confirmar bingo</button>
+ </form>
+</dialog>
 <dialog id="card-qr" aria-labelledby="card-qr-label">
  <h2 id="card-qr-label">Pegue sua cartela</h2>
  <p>Aponte a câmera do celular para o QR. Cada pessoa pode abrir e marcar a própria cartela.</p>
@@ -268,6 +296,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  <p class="kicker">Bingo de Natal · 1 a 90</p>
  <h1 id="card-title">Minha cartela</h1>
  <p class="intro">Toque no número quando ele sair no telão. Toque de novo pra desmarcar.</p>
+ <label class="card-name-field">Seu nome <input id="bingo-player-name" type="text" autocomplete="nickname" maxlength="40" placeholder="Como quer aparecer na cartela"></label>
  <fieldset class="marker-picker" id="marker-picker">
   <legend>Cor da marcação</legend>
   <div class="marker-options">
@@ -2759,7 +2788,7 @@ function draw(){
 function reset(round=nextRoundId()){
  automatic=false;stopCountdown();cancelAnimationFrame(frame);
  if(mixTimer!==null){clearTimeout(mixTimer);mixTimer=null;}
- $('countdown-meta').textContent='';state.drawn=[];state.round=round;save();paintCage(0,0);render();$('draw').focus();
+ $('countdown-meta').textContent='';state.drawn=[];state.round=round;delete state.confirmed;save();paintCage(0,0);render();$('draw').focus();
 }
 $('draw').addEventListener('click',toggleAutomatic);
 $('manual').addEventListener('click',()=>{if(!automatic)draw();});
@@ -2789,7 +2818,7 @@ $('full').addEventListener('click',async()=>{
 });
 document.addEventListener('fullscreenchange',syncPresentation);
 document.addEventListener('keydown',event=>{
- if(playCard||$('card-qr').open||event.code!=='Space'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||$('confirmation').open)return;
+ if(playCard||$('card-qr').open||$('verify-card').open||event.code!=='Space'||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||$('confirmation').open)return;
  if(event.target instanceof Element&&event.target.closest('input,select,textarea,a,button,summary,[contenteditable]')){
   if(event.target===$('draw')&&event.repeat)event.preventDefault();return;
  }
@@ -2931,6 +2960,9 @@ function initMarkerColors(){
 }
 function initCard(){
  initMarkerColors();
+ const playerName=$('bingo-player-name'),nameKey='bingo-natal-player-name-v1';
+ try{playerName.value=(localStorage.getItem(nameKey)||'').slice(0,40);}catch{}
+ playerName.addEventListener('input',()=>{try{localStorage.setItem(nameKey,playerName.value.slice(0,40));}catch{}});
  document.body.classList.add('card-mode');
  document.querySelector('main').hidden=true;
  $('card-page').hidden=false;
@@ -3056,6 +3088,41 @@ $('show-card-qr').addEventListener('click',async()=>{
   note.textContent='Este QR vale também para as próximas rodadas.';
  }catch{note.textContent='Não consegui preparar o QR agora. Confira a conexão e abra Cartelas · QR de novo.';}
 });
+
+function verification(){
+ const raw=$('verify-input').value.trim(),tokens=raw?raw.split(/[\s,;]+/).filter(Boolean):[];
+ const illegal=tokens.some(n=>!/^\d{1,2}$/.test(n)||Number(n)<1||Number(n)>90);
+ const all=illegal?[]:tokens.map(Number), numbers=[...new Set(all)].sort((a,b)=>a-b);
+ const valid=!illegal&&numbers.length===15&&all.length===15;
+ const drawn=new Set(state.drawn),missing=numbers.filter(n=>!drawn.has(n));
+ const signature=numbers.join(',');
+ const confirmed=Array.isArray(state.confirmed)?state.confirmed:[];
+ return {numbers,missing,valid,illegal,duplicate:numbers.length!==all.length,signature,confirmed,already:confirmed.some(x=>x?.signature===signature)};
+}
+function renderVerification(){
+ const v=verification();
+ $('verify-grid').replaceChildren(...v.numbers.slice(0,15).map(n=>{
+  const hit=!v.missing.includes(n),li=make('li','',hit?'is-hit':'is-pending');
+  li.append(make('strong',n),make('span',hit?'Saiu':'Falta'));return li;
+ }));
+ $('verify-summary').textContent=v.illegal?'Use somente números inteiros de 1 a 90.':v.duplicate?'Tem número repetido. Confira a cartela.':v.already?'Esta cartela já foi confirmada.':v.valid?(v.missing.length?'Ainda faltam: '+v.missing.join(', ')+'.':'Os 15 números já saíram. Você pode confirmar o bingo.'):'Digite os 15 números da cartela.';
+ $('verify-confirm').disabled=!v.valid||v.missing.length>0||v.already;
+ $('verify-confirmed').textContent=v.confirmed.length?'Confirmados: '+v.confirmed.map(x=>x.name||'Sem nome').join(', ')+'.':'';
+}
+$('show-verify').addEventListener('click',()=>{
+ pauseAutomatic();
+ $('verify-input').value='';$('verify-player-name').value='';
+ renderVerification();
+ const dlg=$('verify-card');if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
+});
+$('verify-input').addEventListener('input',renderVerification);
+$('verify-confirm').addEventListener('click',()=>{
+ const v=verification();
+ if(!v.valid||v.missing.length||v.already)return;
+ state.confirmed=[...v.confirmed,{signature:v.signature,name:$('verify-player-name').value.trim().slice(0,40)}];
+ save();renderVerification();
+});
+
 if(playCard)initCard();else{paintCage(0,0);render();}
 </script>
 </body>
