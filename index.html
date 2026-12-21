@@ -396,6 +396,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
  </div>
  <div class="round-update" id="round-update" hidden><p role="status">Começou uma nova rodada. Quer atualizar sua cartela?</p><button class="primary" type="button" id="accept-round">Atualizar cartela</button></div>
  <p id="player-sync-note" role="status"></p>
+ <button id="check-round-now" type="button" hidden>Verificar nova rodada</button>
  <p class="card-note" id="card-storage">A cartela e as marcações ficam neste navegador.</p>
 </section>
 <dialog id="bingo-celebration" aria-labelledby="bingo-celebration-title">
@@ -409,6 +410,7 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
    <button id="claim-send" type="button" class="primary">Avisar anfitrião</button>
    <span id="claim-status" role="status"></span>
   </div>
+  <section class="round-update" id="round-update-dialog" hidden><p role="status">Começou uma nova rodada. Sua cartela só muda se você aceitar.</p><button class="primary" type="button" id="accept-round-dialog">Atualizar cartela</button><p id="round-update-dialog-note" role="status"></p></section>
   <form method="dialog"><button class="primary" autofocus>Voltar à cartela</button></form>
  </div>
 </dialog>
@@ -3065,8 +3067,9 @@ function initCard(){
   try{localStorage.setItem(keyName,localDeviceKey);}catch{}
   return localDeviceKey;
  };
- let card=null,cardKey='',currentRound='',pending=null,lastRevision=0,checking=false;
+ let card=null,cardKey='',currentRound='',pending=null,checking=false;
  const activeKey='bingo-natal-current-room:'+playerRoom;
+ let updatingRound=false;
  const displayRound=async(round,unique=false,restoreOnly=false)=>{
   const candidateKey=cardKeyBase+(round?':'+round:'');
   let candidate=null;
@@ -3150,38 +3153,57 @@ function initCard(){
   $('player-sync-note').textContent='Para receber atualizações sem outro QR, abra a cartela uma vez pelo QR atualizado do telão.';
   return;
  }
+
+ const updateBlocks=[$('round-update'),$('round-update-dialog')],updateActions=[$('accept-round'),$('accept-round-dialog')];
+ const showPending=()=>{for(const block of updateBlocks)block.hidden=!pending;};
+ const reportUpdate=message=>{
+  $('player-sync-note').textContent=message;
+  $('round-update-dialog-note').textContent=message;
+ };
+ $('check-round-now').hidden=false;
  try{const active=localStorage.getItem(activeKey);if(validRound(active))displayRound(active,false,true).catch(()=>{});}catch{}
- async function checkRound(){
-  if(document.hidden||checking)return;
+ async function checkRound(manual=false){
+  if((document.hidden&&!manual)||checking||updatingRound)return;
   checking=true;
-  const note=$('player-sync-note');
-  if(!card)note.textContent='Conectando à rodada…';
+  const checkButton=$('check-round-now');
+  if(manual)checkButton.disabled=true;
+  if(!card||manual)reportUpdate('Verificando a rodada…');
   try{
+   const checkingRound=currentRound;
    const result=await syncRequest(playerRoom);
-   if(result.revision<lastRevision)return;
-   lastRevision=result.revision;
-   note.textContent='';
-   if(!card){await displayRound(result.round,Boolean(result.uniqueCards));return;}
+   if(updatingRound||currentRound!==checkingRound)return;
+   if(!card){await displayRound(result.round,Boolean(result.uniqueCards));reportUpdate('');return;}
    pending=currentRound===result.round?null:{round:result.round,unique:Boolean(result.uniqueCards)};
-   $('round-update').hidden=!pending;
-  }catch(error){note.textContent=error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':card?'Sem conexão com a rodada. Sua cartela continua salva.':'Não consegui carregar a cartela. Já vou tentar novamente.';}
-  finally{checking=false;}
+   showPending();
+   if(pending)reportUpdate('');
+   else if(manual)reportUpdate('Você já está na rodada atual.');
+   else if($('player-sync-note').textContent.startsWith('Sem conexão'))reportUpdate('');
+  }catch(error){reportUpdate(error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':card?'Sem conexão com a rodada. Sua cartela continua salva.':'Não consegui carregar a cartela. Já vou tentar novamente.');}
+  finally{checking=false;checkButton.disabled=false;}
  }
- $('accept-round').addEventListener('click',async()=>{
-  if(!pending||checking)return;
-  const request=pending,button=$('accept-round'),note=$('player-sync-note');
-  checking=true;button.disabled=true;
+ async function acceptRound(){
+  if(!pending||updatingRound)return;
+  const request=pending;
+  updatingRound=true;
+  for(const button of updateActions)button.disabled=true;
+  reportUpdate('Carregando a nova cartela…');
   try{
    await displayRound(request.round,request.unique);
-   pending=null;$('round-update').hidden=true;note.textContent='';
-   if($('bingo-celebration').open&&typeof $('bingo-celebration').close==='function')$('bingo-celebration').close();
+   pending=null;showPending();reportUpdate('');
+   const celebration=$('bingo-celebration');
+   if(celebration.open){if(typeof celebration.close==='function')celebration.close();else celebration.removeAttribute('open');}
    $('card-board').querySelector('button')?.focus();
-  }catch(error){note.textContent=error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':'Ainda não consegui pegar a nova cartela. A anterior foi mantida.';}
-  finally{checking=false;button.disabled=false;}
- });
- setInterval(checkRound,5000+Math.floor(Math.random()*1200));
+  }catch(error){reportUpdate(error.message==='room_full'?'A rodada já tem 128 cartelas. Avise o anfitrião.':'Ainda não consegui pegar a nova cartela. A anterior foi mantida.');}
+  finally{updatingRound=false;for(const button of updateActions)button.disabled=false;}
+ }
+ for(const button of updateActions)button.addEventListener('click',acceptRound);
+ $('check-round-now').addEventListener('click',()=>checkRound(true));
+ setInterval(()=>checkRound(),3300+Math.floor(Math.random()*700));
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkRound();});
- window.addEventListener('online',checkRound);
+ window.addEventListener('online',()=>checkRound());
+ window.addEventListener('focus',()=>checkRound());
+ window.addEventListener('pageshow',()=>checkRound());
+
  checkRound();
 
 }
