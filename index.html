@@ -361,11 +361,10 @@ button.card-cell[aria-pressed="true"]{background:var(--mark-fill);border-color:v
 </dialog>
 <dialog id="verify-card" aria-labelledby="verify-title">
  <h2 id="verify-title">Conferir cartela</h2>
- <p>Digite o nome cadastrado para preencher a cartela. Se a pessoa não enviou a cartela, você também pode digitar os 15 números.</p>
+ <p>Busque o nome da pessoa. Os 15 números são carregados da cartela enviada e não podem ser editados aqui.</p>
  <label class="verify-field">Buscar pelo nome<input id="verify-player-name" maxlength="40" placeholder="Primeiro nome ou nome completo"></label>
  <div id="verify-lookup-state" role="status"></div>
  <div id="verify-matches" aria-label="Cartelas encontradas"></div>
- <label class="verify-field">Números da cartela<textarea id="verify-input" rows="2" maxlength="100" placeholder="Ex.: 1 14 23 35…" autofocus></textarea></label>
  <div class="verify-summary" id="verify-summary" role="status"></div>
  <ul class="verify-grid" id="verify-grid" aria-label="Conferência dos números"></ul>
  <p class="verify-confirmed" id="verify-confirmed"></p>
@@ -3290,14 +3289,12 @@ function renderWinner(){
 }
 
 function verification(){
- const raw=$('verify-input').value.trim(),tokens=raw?raw.split(/[\s,;]+/).filter(Boolean):[];
- const illegal=tokens.some(n=>!/^\d{1,2}$/.test(n)||Number(n)<1||Number(n)>90);
- const all=illegal?[]:tokens.map(Number), numbers=[...new Set(all)].sort((a,b)=>a-b);
- const valid=!illegal&&numbers.length===15&&all.length===15;
+ const numbers=selectedTicket&&selectedTicket.round===state.round?selectedTicket.numbers:[];
+ const valid=numbers.length===15;
  const drawn=new Set(state.drawn),missing=numbers.filter(n=>!drawn.has(n));
  const signature=numbers.join(',');
  const confirmed=Array.isArray(state.confirmed)?state.confirmed:[];
- return {numbers,missing,valid,illegal,duplicate:numbers.length!==all.length,signature,confirmed,already:confirmed.some(x=>x?.signature===signature)};
+ return {numbers,missing,valid,signature,confirmed,already:confirmed.some(x=>x?.signature===signature)};
 }
 function renderVerification(){
  const v=verification();
@@ -3305,29 +3302,27 @@ function renderVerification(){
   const hit=!v.missing.includes(n),li=make('li','',hit?'is-hit':'is-pending');
   li.append(make('strong',n),make('span',hit?'Saiu':'Falta'));return li;
  }));
- $('verify-summary').textContent=v.illegal?'Use somente números inteiros de 1 a 90.':v.duplicate?'Tem número repetido. Confira a cartela.':v.already?'Esta cartela já foi confirmada.':v.valid?(v.missing.length?'Ainda faltam: '+v.missing.join(', ')+'.':'Os 15 números já saíram. Você pode confirmar o bingo.'):'Digite os 15 números da cartela.';
+ $('verify-summary').textContent=v.already?'Esta cartela já foi confirmada.':v.valid?(v.missing.length?'Ainda faltam: '+v.missing.join(', ')+'.':'Os 15 números já saíram. Você pode confirmar o bingo.'):'Busque o nome ou abra um pedido de bingo do telão.';
  $('verify-confirm').disabled=!v.valid||v.missing.length>0||v.already;
  $('verify-confirmed').textContent=v.confirmed.length?'Confirmados: '+v.confirmed.map(x=>x.name||'Sem nome').join(', ')+'.':'';
 }
 
-let lookupTimer=null,lookupToken=0,autoFilled=false,selectedRegisteredName="";
+let lookupTimer=null,lookupToken=0,selectedTicket=null;
 const lookupState=$('verify-lookup-state'),lookupMatches=$('verify-matches');
 const normalizeLookup=value=>value.normalize('NFKD').replace(/\p{M}/gu,'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
 function pickRegisteredCard(person,keepTypedName=false){
  const numbers=person.numbers;
  if(!Array.isArray(numbers)||numbers.length!==15||new Set(numbers).size!==15||!numbers.every(n=>Number.isInteger(n)&&n>=1&&n<=90))return;
- selectedRegisteredName=person.name;
+ selectedTicket={name:person.name,round:state.round,numbers:numbers.slice().sort((a,b)=>a-b)};
  if(!keepTypedName)$('verify-player-name').value=person.name;
- $('verify-input').value=numbers.join(' ');
- autoFilled=true;lookupMatches.replaceChildren();
+ lookupMatches.replaceChildren();
  lookupState.textContent='Cartela de '+person.name+' carregada. Confira os números destacados.';
  renderVerification();
 }
 $('verify-player-name').addEventListener('input',()=>{
  const own=liveConfig(),field=$('verify-player-name'),name=field.value.trim();
  const request=++lookupToken;
- clearTimeout(lookupTimer);lookupMatches.replaceChildren();lookupState.textContent='';selectedRegisteredName='';
- if(autoFilled){$('verify-input').value='';autoFilled=false;renderVerification();}
+ clearTimeout(lookupTimer);lookupMatches.replaceChildren();lookupState.textContent='';selectedTicket=null;renderVerification();
  if(name.length<2)return;
  if(!own){lookupState.textContent='Abra Cartelas · QR neste navegador para buscar os jogadores desta sala.';return;}
  lookupTimer=setTimeout(async()=>{
@@ -3341,30 +3336,28 @@ $('verify-player-name').addEventListener('input',()=>{
    const exact=matches.filter(person=>normalizeLookup(person.name)===normalizeLookup(name));
    if(exact.length===1){pickRegisteredCard(exact[0],true);return;}
    if(matches.length===1){pickRegisteredCard(matches[0],true);return;}
-   lookupState.textContent=matches.length?'Escolha a cartela. Se houver nomes iguais, compare os primeiros números.':'Não encontrei esse nome nesta rodada. Peça para a pessoa tocar em Enviar cartela ao anfitrião, ou digite os números.';
+   lookupState.textContent=matches.length?'Escolha a cartela. Se houver nomes iguais, compare os primeiros números.':'Não encontrei esse nome nesta rodada. Peça para a pessoa tocar em Enviar cartela ao anfitrião.';
    lookupMatches.replaceChildren(...matches.map((person,i)=>{
     const same=matches.filter(p=>normalizeLookup(p.name)===normalizeLookup(person.name)).length>1;
     const label=same?person.name+' ('+person.numbers.slice(0,3).join(', ')+'…)':person.name;
     const button=make('button',label);button.type='button';
     button.addEventListener('click',()=>pickRegisteredCard(person));return button;
    }));
-  }catch{if(request===lookupToken&&$('verify-card').open)lookupState.textContent='Não consegui buscar online. A conferência manual continua disponível.';}
+  }catch{if(request===lookupToken&&$('verify-card').open)lookupState.textContent='Não consegui buscar online. Confira a conexão e tente o nome novamente.';}
  },280);
 });
-$('verify-input').addEventListener('input',()=>{autoFilled=false;});
 
 $('show-verify').addEventListener('click',()=>{
- lookupToken++;clearTimeout(lookupTimer);autoFilled=false;selectedRegisteredName='';lookupMatches.replaceChildren();lookupState.textContent='';
+ lookupToken++;clearTimeout(lookupTimer);selectedTicket=null;lookupMatches.replaceChildren();lookupState.textContent='';
  pauseAutomatic();
- $('verify-input').value='';$('verify-player-name').value='';
+ $('verify-player-name').value='';
  renderVerification();
  const dlg=$('verify-card');if(typeof dlg.showModal==='function')dlg.showModal();else dlg.setAttribute('open','');
 });
-$('verify-input').addEventListener('input',renderVerification);
 $('verify-confirm').addEventListener('click',()=>{
  const v=verification();
  if(!v.valid||v.missing.length||v.already)return;
- state.confirmed=[...v.confirmed,{signature:v.signature,name:(selectedRegisteredName||$('verify-player-name').value.trim()).slice(0,40)}];
+ state.confirmed=[...v.confirmed,{signature:v.signature,name:selectedTicket.name.slice(0,40)}];
  save();renderVerification();renderWinner();renderClaims();refreshControls();
  const dlg=$('verify-card');if(typeof dlg.close==='function')dlg.close();else dlg.removeAttribute('open');
  const winner=$('host-winner-dialog');
